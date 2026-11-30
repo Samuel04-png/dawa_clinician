@@ -17,3 +17,6 @@ verify_jwt = false
 
 [functions.sync-dawa-mom-risk-alert]
 verify_jwt = false
+
+[functions.sync-dawa-mom-child]
+verify_jwt = false

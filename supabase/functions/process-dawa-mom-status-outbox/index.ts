@@ -6,9 +6,20 @@ type JsonRecord = Record<string, unknown>;
 type OutboxJob = {
   id: string;
   event_id: string;
+  event_type?: string;
   payload: JsonRecord;
   attempt_count: number;
 };
+
+/** Retryable forever: a missing optional endpoint is configuration, not data. */
+const CHILD_HEALTH_ENDPOINT_NOT_CONFIGURED = 'CHILD_HEALTH_ENDPOINT_NOT_CONFIGURED';
+
+/** Postnatal child events go to their own Dawa Mom receiver. */
+export function isChildHealthEvent(eventType: string | undefined): boolean {
+  return eventType === 'child.upsert' ||
+    eventType?.startsWith('child_immunization.') === true ||
+    eventType?.startsWith('child_growth.') === true;
+}
 
 export async function handleRequest(req: Request): Promise<Response> {
   if (req.method !== 'POST') {
@@ -19,6 +30,8 @@ export async function handleRequest(req: Request): Promise<Response> {
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const callbackUrl = Deno.env.get('DAWA_MOM_STATUS_CALLBACK_URL');
   const callbackSecret = Deno.env.get('DAWA_MOM_SYNC_SECRET');
+  // Optional: while unset, only child-health events wait in the queue.
+  const childHealthUrl = Deno.env.get('DAWA_MOM_CHILD_HEALTH_URL');
   if (!supabaseUrl || !serviceRoleKey || !callbackUrl || !callbackSecret) {
     return jsonResponse({ error: 'Status worker is not configured.' }, 500);
   }
@@ -58,8 +71,14 @@ export async function handleRequest(req: Request): Promise<Response> {
     let success = false;
     let retryable = true;
     let errorCode: string | null = 'UPSTREAM_UNREACHABLE';
+    const childEvent = isChildHealthEvent(job.event_type);
+    const targetUrl = childEvent ? childHealthUrl : callbackUrl;
     try {
-      const upstream = await fetch(callbackUrl, {
+      if (!targetUrl) {
+        errorCode = CHILD_HEALTH_ENDPOINT_NOT_CONFIGURED;
+        throw new Error('not configured');
+      }
+      const upstream = await fetch(targetUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -84,7 +103,9 @@ export async function handleRequest(req: Request): Promise<Response> {
       // Keep the generic retryable network failure.
     }
 
-    const permanent = !success && (!retryable || job.attempt_count >= 8);
+    const configurationGap = errorCode === CHILD_HEALTH_ENDPOINT_NOT_CONFIGURED;
+    const permanent = !success && !configurationGap &&
+      (!retryable || job.attempt_count >= 8);
     const retryAt = success || permanent
       ? null
       : new Date(Date.now() + retryDelayMs(job.attempt_count)).toISOString();
