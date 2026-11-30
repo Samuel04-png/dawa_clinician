@@ -1,0 +1,833 @@
+import 'package:flutter/material.dart';
+
+import '/components/clinical_navigation_shell.dart';
+import '/components/clinical_tab_bar.dart';
+import '/components/clinical_workspace_components.dart';
+import '/components/dawa_design_system.dart';
+import '/components/missing_patient_context.dart';
+import '/features/child_health/data/child_health_repository.dart';
+import '/features/child_health/domain/child_age.dart';
+import '/features/child_health/domain/child_records.dart';
+import '/features/child_health/domain/child_vaccine_card.dart';
+import '/features/child_health/domain/who_growth.dart';
+import '/features/child_health/presentation/child_health_dialogs.dart';
+import '/features/child_health/presentation/growth_chart.dart';
+import '/flutter_flow/flutter_flow_util.dart';
+
+/// A child's under-five record: immunisation card and growth against the WHO
+/// reference, reached from the mother's patient record.
+class ChildHealthWidget extends StatefulWidget {
+  const ChildHealthWidget({
+    super.key,
+    required this.childId,
+    this.repository,
+    this.reference,
+    this.wrapInShell = true,
+  });
+
+  final String? childId;
+  final ChildHealthRepository? repository;
+
+  /// Injected in tests; otherwise loaded from the bundled WHO tables.
+  final WhoGrowthReference? reference;
+
+  /// Widget tests render the page body without the device-aware shell.
+  final bool wrapInShell;
+
+  static String routeName = 'ChildHealth';
+  static String routePath = '/childHealth';
+
+  @override
+  State<ChildHealthWidget> createState() => _ChildHealthWidgetState();
+}
+
+class _ChildHealthWidgetState extends State<ChildHealthWidget> {
+  late final ChildHealthRepository _repository =
+      widget.repository ?? ChildHealthRepository();
+  late Future<(ChildHealthRecord, WhoGrowthReference)> _data = _load();
+  int _tab = 0;
+  GrowthIndicator _chart = GrowthIndicator.weightForAge;
+
+  Future<(ChildHealthRecord, WhoGrowthReference)> _load() async {
+    final results = await Future.wait<dynamic>([
+      _repository.loadChild(widget.childId!),
+      widget.reference == null
+          ? WhoGrowthReference.load()
+          : Future.value(widget.reference),
+    ]);
+    return (results[0] as ChildHealthRecord, results[1] as WhoGrowthReference);
+  }
+
+  void _reload() => setState(() => _data = _load());
+
+  Future<void> _recordDose(ChildHealthRecord record, {VaccineScheduleEntry? dose}) async {
+    final saved = await showRecordDoseDialog(
+      context,
+      repository: _repository,
+      child: record.child,
+      card: record.card(DateTime.now()),
+      initial: dose,
+    );
+    if (saved && mounted) {
+      _reload();
+      _toast('Dose recorded. It will appear in the mother’s DawaMom card after sync.');
+    }
+  }
+
+  Future<void> _recordMeasurement(ChildHealthRecord record) async {
+    final saved = await showRecordMeasurementDialog(
+      context,
+      repository: _repository,
+      child: record.child,
+    );
+    if (saved && mounted) {
+      setState(() => _tab = 1);
+      _reload();
+      _toast('Measurement recorded.');
+    }
+  }
+
+  Future<void> _void(ChildRecordKind kind, String id, String description) async {
+    final saved = await showVoidRecordDialog(
+      context,
+      repository: _repository,
+      kind: kind,
+      recordId: id,
+      description: description,
+    );
+    if (saved && mounted) {
+      _reload();
+      _toast('Entry voided. The history keeps it with your reason.');
+    }
+  }
+
+  void _toast(String message) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.childId == null || widget.childId!.isEmpty) {
+      return const MissingPatientContext();
+    }
+    final body = Material(
+      color: Colors.transparent,
+      child: FutureBuilder<(ChildHealthRecord, WhoGrowthReference)>(
+        future: _data,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const CircularProgressIndicator(),
+                const SizedBox(height: 16),
+                Text('Loading child record…', style: DawaTextStyles.secondary),
+              ]),
+            );
+          }
+          if (snapshot.hasError || snapshot.data == null) {
+            return ClinicalEmptyState(
+              icon: Icons.cloud_off_outlined,
+              title: 'Child record unavailable',
+              message: 'Check your connection and try again.',
+              actionLabel: 'Retry',
+              onAction: _reload,
+            );
+          }
+          final (record, reference) = snapshot.data!;
+          return LayoutBuilder(builder: (context, size) {
+            final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
+            final padding = size.maxWidth < 600 ? 16.0 : 24.0;
+            final columns = size.maxWidth - padding * 2 >= 760 && !largeText;
+            final profile = _ProfileCard(record: record);
+            final workspace = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ClinicalTabBar(
+                  tabs: const [
+                    ClinicalTab('Immunisation', icon: Icons.vaccines_outlined),
+                    ClinicalTab('Growth', icon: Icons.monitor_weight_outlined),
+                  ],
+                  activeIndex: _tab,
+                  onSelected: (index) => setState(() => _tab = index),
+                ),
+                const SizedBox(height: 16),
+                if (_tab == 0)
+                  _ImmunisationTab(
+                    record: record,
+                    onRecord: (dose) => _recordDose(record, dose: dose),
+                    onVoid: (dose) => _void(
+                      ChildRecordKind.immunization,
+                      dose.id,
+                      '${dose.vaccineCode} dose ${dose.doseNumber} on ${dateTimeFormat('d MMM y', dose.dateGiven)}',
+                    ),
+                  )
+                else
+                  _GrowthTab(
+                    record: record,
+                    reference: reference,
+                    chart: _chart,
+                    onChart: (value) => setState(() => _chart = value),
+                    onRecord: () => _recordMeasurement(record),
+                    onVoid: (m) => _void(
+                      ChildRecordKind.growth,
+                      m.id,
+                      'Measurement on ${dateTimeFormat('d MMM y', m.measuredOn)}',
+                    ),
+                  ),
+              ],
+            );
+            return SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(padding, 20, padding, 32),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: DawaTokens.workspaceMaxWidth),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _header(record),
+                      const SizedBox(height: 20),
+                      if (columns)
+                        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          SizedBox(width: size.maxWidth >= 1100 ? 288 : 250, child: profile),
+                          const SizedBox(width: 20),
+                          Expanded(child: workspace),
+                        ])
+                      else ...[
+                        profile,
+                        const SizedBox(height: 20),
+                        workspace,
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            );
+          });
+        },
+      ),
+    );
+    return widget.wrapInShell ? ClinicalNavigationShell(child: body) : body;
+  }
+
+  Widget _header(ChildHealthRecord record) {
+    final heading = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      TextButton.icon(
+        onPressed: () => Navigator.of(context).maybePop(),
+        icon: const Icon(Icons.arrow_back_rounded, size: 16),
+        label: const Text('Patient record'),
+        style: TextButton.styleFrom(
+          padding: EdgeInsets.zero,
+          alignment: Alignment.centerLeft,
+          minimumSize: const Size(48, 36),
+        ),
+      ),
+      Semantics(
+        header: true,
+        child: Text('Child health record', style: DawaTextStyles.pageTitle),
+      ),
+    ]);
+    final actions = Wrap(spacing: 10, runSpacing: 10, children: [
+      OutlinedButton.icon(
+        key: const ValueKey('child-record-measurement'),
+        onPressed: () => _recordMeasurement(record),
+        icon: const Icon(Icons.straighten_rounded, size: 18),
+        label: const Text('Record measurement'),
+      ),
+      FilledButton.icon(
+        key: const ValueKey('child-record-vaccine'),
+        onPressed: record.card(DateTime.now()).isComplete ? null : () => _recordDose(record),
+        icon: const Icon(Icons.vaccines_outlined, size: 18),
+        label: const Text('Record vaccine'),
+      ),
+    ]);
+    return LayoutBuilder(builder: (context, size) {
+      if (size.maxWidth < 860 || MediaQuery.textScalerOf(context).scale(14) > 21) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [heading, const SizedBox(height: 12), actions],
+        );
+      }
+      return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Expanded(child: heading),
+        const SizedBox(width: 16),
+        actions,
+      ]);
+    });
+  }
+}
+
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard({required this.record});
+
+  final ChildHealthRecord record;
+
+  @override
+  Widget build(BuildContext context) {
+    final child = record.child;
+    final today = DateTime.now();
+    return DawaCard(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            DawaAvatarCircle(name: child.name, size: 44),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(child.name,
+                  style: DawaTextStyles.cardTitle.copyWith(fontSize: 20)),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            ClinicalStatusChip(
+              label: child.sex == ChildSex.female ? 'Girl' : 'Boy',
+              icon: Icons.child_care_outlined,
+            ),
+            if (child.lowBirthWeight)
+              const ClinicalStatusChip(
+                label: 'Low birth weight',
+                tone: ClinicalStatusTone.warning,
+                icon: Icons.priority_high_rounded,
+              ),
+            if (child.fromDawaMom)
+              const ClinicalStatusChip(label: 'Added by mother in DawaMom', tone: ClinicalStatusTone.info),
+          ]),
+          const Divider(height: 24, color: DawaTokens.border),
+          _field('Date of birth',
+              '${dateTimeFormat('d MMM y', child.dateOfBirth)} · ${ChildAge.label(child.dateOfBirth, today)}',
+              Icons.cake_outlined),
+          _field(
+              'Birth weight',
+              child.birthWeightKg == null
+                  ? 'Not recorded'
+                  : '${child.birthWeightKg!.toStringAsFixed(2)} kg',
+              Icons.monitor_weight_outlined),
+          _field(
+              'Birth length',
+              child.birthLengthCm == null
+                  ? 'Not recorded'
+                  : '${child.birthLengthCm!.toStringAsFixed(1)} cm',
+              Icons.straighten_rounded),
+          _field('Place of birth', child.placeOfBirth ?? 'Not recorded',
+              Icons.local_hospital_outlined),
+        ],
+      ),
+    );
+  }
+
+  Widget _field(String label, String value, IconData icon) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, size: 18, color: DawaTokens.textMuted),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, style: DawaTextStyles.secondary.copyWith(fontSize: 12)),
+              const SizedBox(height: 4),
+              Text(value, style: DawaTextStyles.body),
+            ]),
+          ),
+        ]),
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Immunisation
+// ---------------------------------------------------------------------------
+
+class _ImmunisationTab extends StatelessWidget {
+  const _ImmunisationTab({
+    required this.record,
+    required this.onRecord,
+    required this.onVoid,
+  });
+
+  final ChildHealthRecord record;
+  final ValueChanged<VaccineScheduleEntry> onRecord;
+  final ValueChanged<ImmunizationRecord> onVoid;
+
+  @override
+  Widget build(BuildContext context) {
+    final card = record.card(DateTime.now());
+    final pending = [...card.overdue, ...card.dueToday];
+    final voided = record.immunizations.where((d) => d.isVoided).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DawaCard(
+          key: const ValueKey('child-due-list'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 12,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('Due and overdue', style: DawaTextStyles.cardTitle),
+                  if (card.isComplete)
+                    const ClinicalStatusChip(
+                      label: 'Schedule complete',
+                      tone: ClinicalStatusTone.success,
+                      icon: Icons.verified_outlined,
+                    )
+                  else
+                    Text('${card.givenCount} of ${card.doses.length} doses given',
+                        style: DawaTextStyles.secondary.copyWith(fontSize: 12)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (card.isComplete)
+                Text('All routine doses are recorded. Continue growth monitoring to 5 years.',
+                    style: DawaTextStyles.body)
+              else if (pending.isEmpty)
+                Text(
+                  'Nothing due today. Next: ${card.nextVisit.map((d) => d.entry.doseLabel).join(', ')} '
+                  'on ${dateTimeFormat('d MMM y', card.next!.dueDate)}.',
+                  style: DawaTextStyles.body,
+                )
+              else
+                for (final dose in pending)
+                  _DoseRow(
+                    dose: dose,
+                    trailing: TextButton(
+                      key: ValueKey('record-${dose.entry.key}'),
+                      onPressed: () => onRecord(dose.entry),
+                      child: const Text('Record'),
+                    ),
+                  ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        DawaCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Immunisation card', style: DawaTextStyles.cardTitle),
+              Text('Active schedule · verify against current MoH guidance',
+                  style: DawaTextStyles.secondary.copyWith(fontSize: 12)),
+              const SizedBox(height: 8),
+              for (final group in card.groups) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 12, bottom: 4),
+                  child: Text(vaccineVisitLabel(group.ageInDays).toUpperCase(),
+                      style: DawaTextStyles.label.copyWith(color: DawaTokens.textMuted)),
+                ),
+                for (final dose in group.doses)
+                  _DoseRow(
+                    dose: dose,
+                    trailing: dose.record == null
+                        ? null
+                        : IconButton(
+                            tooltip: 'Mark as entered in error',
+                            icon: const Icon(Icons.more_horiz_rounded),
+                            onPressed: () => onVoid(dose.record!),
+                          ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+        if (voided.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          _VoidedList(
+            title: 'Corrections',
+            entries: [
+              for (final dose in voided)
+                (
+                  '${dose.vaccineCode} ${dose.doseNumber} · ${dateTimeFormat('d MMM y', dose.dateGiven)}',
+                  dose.voided!,
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _DoseRow extends StatelessWidget {
+  const _DoseRow({required this.dose, this.trailing});
+
+  final VaccineDoseView dose;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final record = dose.record;
+    final (String label, ClinicalStatusTone tone, IconData icon) = switch (dose.status) {
+      VaccineDoseStatus.given => ('Given', ClinicalStatusTone.success, Icons.check_rounded),
+      VaccineDoseStatus.overdue => ('Overdue', ClinicalStatusTone.warning, Icons.event_busy_outlined),
+      VaccineDoseStatus.dueToday => ('Due today', ClinicalStatusTone.info, Icons.today_outlined),
+      VaccineDoseStatus.upcoming => ('Upcoming', ClinicalStatusTone.neutral, Icons.schedule_rounded),
+    };
+    final detail = record == null
+        ? 'Due ${dateTimeFormat('d MMM y', dose.dueDate)}'
+        : [
+            'Given ${dateTimeFormat('d MMM y', record.dateGiven)}',
+            if (record.facilityName != null) record.facilityName!,
+            if (record.batchNumber != null) 'Batch ${record.batchNumber}',
+            if (record.recordedByName != null) record.recordedByName!,
+          ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(dose.entry.doseLabel, style: DawaTextStyles.body.copyWith(fontWeight: FontWeight.w600)),
+            Text(detail, style: DawaTextStyles.secondary),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        ClinicalStatusChip(label: label, tone: tone, icon: icon),
+        if (trailing != null) trailing!,
+      ]),
+    );
+  }
+}
+
+class _VoidedList extends StatelessWidget {
+  const _VoidedList({required this.title, required this.entries});
+
+  final String title;
+  final List<(String, VoidInfo)> entries;
+
+  @override
+  Widget build(BuildContext context) => DawaCard(
+        key: const ValueKey('child-voided-entries'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title, style: DawaTextStyles.cardTitle),
+            Text('Entered in error · kept for the record, hidden from the mother',
+                style: DawaTextStyles.secondary.copyWith(fontSize: 12)),
+            const SizedBox(height: 8),
+            for (final (what, info) in entries)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(what,
+                      style: DawaTextStyles.body.copyWith(
+                        decoration: TextDecoration.lineThrough,
+                        color: DawaTokens.textMuted,
+                      )),
+                  Text(
+                    'Voided ${dateTimeFormat('d MMM y', info.at)}'
+                    '${info.byName == null ? '' : ' by ${info.byName}'} · ${info.reason}',
+                    style: DawaTextStyles.secondary,
+                  ),
+                ]),
+              ),
+          ],
+        ),
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Growth
+// ---------------------------------------------------------------------------
+
+const _chartPalette = GrowthChartPalette(
+  median: DawaTokens.brandPrimary,
+  reference: DawaTokens.statusWarning,
+  severe: DawaTokens.statusDanger,
+  band: DawaTokens.brandPrimaryPale,
+  point: DawaTokens.textPrimary,
+  grid: DawaTokens.border,
+  label: DawaTokens.textMuted,
+  surface: DawaTokens.surface,
+);
+
+class _GrowthTab extends StatelessWidget {
+  const _GrowthTab({
+    required this.record,
+    required this.reference,
+    required this.chart,
+    required this.onChart,
+    required this.onRecord,
+    required this.onVoid,
+  });
+
+  final ChildHealthRecord record;
+  final WhoGrowthReference reference;
+  final GrowthIndicator chart;
+  final ValueChanged<GrowthIndicator> onChart;
+  final VoidCallback onRecord;
+  final ValueChanged<GrowthMeasurement> onVoid;
+
+  @override
+  Widget build(BuildContext context) {
+    final child = record.child;
+    final active = record.activeMeasurements;
+    final voided = record.measurements.where((m) => m.isVoided).toList();
+    if (active.isEmpty && voided.isEmpty) {
+      return ClinicalEmptyState(
+        icon: Icons.monitor_weight_outlined,
+        title: 'No measurements yet',
+        message: 'Record weight and length or height at each visit to plot growth.',
+        actionLabel: 'Record measurement',
+        onAction: onRecord,
+      );
+    }
+    final assessments = {
+      for (final m in active)
+        m.id: GrowthAssessment.of(child: child, measurement: m, reference: reference),
+    };
+    final latest = active.isEmpty ? null : active.last;
+    final points = <(double, double)>[
+      for (final m in active)
+        if ((chart == GrowthIndicator.weightForAge ? m.weightKg : assessments[m.id]!.adjustedLengthCm) != null)
+          (
+            assessments[m.id]!.ageDays.toDouble(),
+            chart == GrowthIndicator.weightForAge
+                ? m.weightKg!
+                : assessments[m.id]!.adjustedLengthCm!,
+          ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (latest != null) _LatestAssessment(measurement: latest, assessment: assessments[latest.id]!),
+        const SizedBox(height: 16),
+        DawaCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 12,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('Growth chart', style: DawaTextStyles.cardTitle),
+                  SegmentedButton<GrowthIndicator>(
+                    segments: const [
+                      ButtonSegment(value: GrowthIndicator.weightForAge, label: Text('Weight-for-age')),
+                      ButtonSegment(
+                          value: GrowthIndicator.lengthHeightForAge,
+                          label: Text('Length/height-for-age')),
+                    ],
+                    selected: {chart},
+                    onSelectionChanged: (value) => onChart(value.first),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'WHO Child Growth Standards · ${child.sex == ChildSex.female ? 'girls' : 'boys'} · shaded band −2 to +2 SD',
+                style: DawaTextStyles.secondary.copyWith(fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              GrowthChart(
+                key: ValueKey('child-growth-chart-${chart.name}'),
+                reference: reference,
+                sex: child.sex,
+                indicator: chart,
+                points: points,
+                palette: _chartPalette,
+                semanticLabel:
+                    '${chart == GrowthIndicator.weightForAge ? 'Weight' : 'Length or height'} for age chart with ${points.length} measurements.',
+              ),
+              const SizedBox(height: 8),
+              GrowthChartLegend(
+                palette: _chartPalette,
+                style: DawaTextStyles.secondary.copyWith(fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        DawaCard(
+          key: const ValueKey('child-growth-history'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Measurements', style: DawaTextStyles.cardTitle),
+              Text('Newest first · z-scores against the WHO reference',
+                  style: DawaTextStyles.secondary.copyWith(fontSize: 12)),
+              const SizedBox(height: 8),
+              for (final m in active.reversed) ...[
+                _MeasurementRow(
+                  measurement: m,
+                  assessment: assessments[m.id]!,
+                  onVoid: () => onVoid(m),
+                ),
+                const Divider(height: 1, color: DawaTokens.border),
+              ],
+            ],
+          ),
+        ),
+        if (voided.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          _VoidedList(
+            title: 'Corrections',
+            entries: [
+              for (final m in voided)
+                ('Measurement · ${dateTimeFormat('d MMM y', m.measuredOn)}', m.voided!),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+String _z(double? z) => z == null ? '—' : (z >= 0 ? '+' : '−') + z.abs().toStringAsFixed(1);
+
+class _LatestAssessment extends StatelessWidget {
+  const _LatestAssessment({required this.measurement, required this.assessment});
+
+  final GrowthMeasurement measurement;
+  final GrowthAssessment assessment;
+
+  @override
+  Widget build(BuildContext context) {
+    final flags = assessment.flags;
+    final muac = assessment.muac;
+    return DawaCard(
+      key: const ValueKey('child-growth-latest'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              Text('Latest measurement', style: DawaTextStyles.cardTitle),
+              Text(dateTimeFormat('d MMM y', measurement.measuredOn),
+                  style: DawaTextStyles.secondary),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(spacing: 24, runSpacing: 12, children: [
+            _metric('WAZ', _z(assessment.waz), 'weight-for-age'),
+            _metric('HAZ', _z(assessment.haz), 'length/height-for-age'),
+            _metric('WHZ', _z(assessment.whz),
+                assessment.whzIndicator == GrowthIndicator.weightForHeight
+                    ? 'weight-for-height'
+                    : 'weight-for-length'),
+            if (measurement.muacCm != null)
+              _metric('MUAC', '${measurement.muacCm!.toStringAsFixed(1)} cm', 'mid-upper arm'),
+          ]),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final flag in flags) _FlagChip(label: flag.label, severe: flag.severe),
+            if (muac == MuacZone.red) const _FlagChip(label: 'MUAC red zone', severe: true),
+            if (muac == MuacZone.yellow)
+              const _FlagChip(label: 'MUAC yellow zone', severe: false),
+            if (muac == MuacZone.green)
+              const ClinicalStatusChip(label: 'MUAC green zone', tone: ClinicalStatusTone.success),
+            if (assessment.withinReference)
+              const ClinicalStatusChip(
+                label: 'Within reference range',
+                tone: ClinicalStatusTone.success,
+                icon: Icons.check_rounded,
+              ),
+          ]),
+          if (!assessment.withinReference) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Below −2 SD: nutritional assessment recommended. Below −3 SD or MUAC red: '
+              'urgent assessment under approved IMAM guidance.',
+              style: DawaTextStyles.secondary,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _metric(String label, String value, String hint) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: DawaTextStyles.label.copyWith(color: DawaTokens.textMuted)),
+          const SizedBox(height: 4),
+          Text(value, style: DawaTextStyles.statNumber.copyWith(fontSize: 22)),
+          Text(hint, style: DawaTextStyles.secondary.copyWith(fontSize: 11)),
+        ],
+      );
+}
+
+class _MeasurementRow extends StatelessWidget {
+  const _MeasurementRow({
+    required this.measurement,
+    required this.assessment,
+    required this.onVoid,
+  });
+
+  final GrowthMeasurement measurement;
+  final GrowthAssessment assessment;
+  final VoidCallback onVoid;
+
+  @override
+  Widget build(BuildContext context) {
+    final values = [
+      if (measurement.weightKg != null) '${measurement.weightKg!.toStringAsFixed(2)} kg',
+      if (measurement.lengthHeightCm != null)
+        '${measurement.lengthHeightCm!.toStringAsFixed(1)} cm '
+            '${measurement.position == MeasurementPosition.standing ? 'standing' : 'lying'}',
+      if (measurement.muacCm != null) 'MUAC ${measurement.muacCm!.toStringAsFixed(1)} cm',
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(dateTimeFormat('d MMM y', measurement.measuredOn),
+                style: DawaTextStyles.body.copyWith(fontWeight: FontWeight.w600)),
+            Text(values, style: DawaTextStyles.secondary),
+            Text(
+              'WAZ ${_z(assessment.waz)} · HAZ ${_z(assessment.haz)} · WHZ ${_z(assessment.whz)}'
+              '${measurement.recordedByName == null ? '' : ' · ${measurement.recordedByName}'}',
+              style: DawaTextStyles.secondary.copyWith(fontSize: 12),
+            ),
+          ]),
+        ),
+        IconButton(
+          tooltip: 'Mark as entered in error',
+          icon: const Icon(Icons.more_horiz_rounded),
+          onPressed: onVoid,
+        ),
+      ]),
+    );
+  }
+}
+
+/// Growth flag chip: amber below −2 SD (or MUAC yellow), red below −3 SD (or
+/// MUAC red). Uses the clinical status tokens.
+class _FlagChip extends StatelessWidget {
+  const _FlagChip({required this.label, required this.severe});
+
+  final String label;
+  final bool severe;
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = severe ? DawaTokens.statusDangerText : DawaTokens.statusWarningText;
+    final background = severe ? DawaTokens.statusDangerBg : DawaTokens.statusWarningBg;
+    final border = severe ? DawaTokens.statusDanger : DawaTokens.statusWarning;
+    return Semantics(
+      label: 'Growth flag: $label',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: border),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(severe ? Icons.error_outline_rounded : Icons.priority_high_rounded,
+              size: 14, color: foreground),
+          const SizedBox(width: 5),
+          Text(label,
+              style: DawaTextStyles.secondary
+                  .copyWith(color: foreground, fontWeight: FontWeight.w700, fontSize: 12)),
+        ]),
+      ),
+    );
+  }
+}
