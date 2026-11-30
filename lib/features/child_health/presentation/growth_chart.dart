@@ -87,6 +87,7 @@ class GrowthChart extends StatelessWidget {
               palette: palette,
               unit: indicator == GrowthIndicator.weightForAge ? 'kg' : 'cm',
               labelSize: textScale.scale(10).clamp(10, 14).toDouble(),
+              fontFamily: DefaultTextStyle.of(context).style.fontFamily,
             ),
           ),
         ),
@@ -107,8 +108,10 @@ class _GrowthChartPainter extends CustomPainter {
     required this.palette,
     required this.unit,
     required this.labelSize,
+    this.fontFamily,
   });
 
+  final String? fontFamily;
   final List<(double, double)> median, sd2, sd2neg, sd3neg, points;
   final double maxDays;
   final int monthsShown;
@@ -120,8 +123,9 @@ class _GrowthChartPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (median.isEmpty) return;
     final left = labelSize * 3.2;
-    final bottom = labelSize * 2.2;
-    final plot = Rect.fromLTRB(left, 8, size.width - 8, size.height - bottom);
+    final bottom = labelSize * 3.6;
+    final plot = Rect.fromLTRB(
+        left, labelSize * 2, size.width - 8, size.height - bottom);
     final values = [
       ...sd3neg.map((p) => p.$2),
       ...sd2.map((p) => p.$2),
@@ -157,9 +161,9 @@ class _GrowthChartPainter extends CustomPainter {
       _text(canvas, '$month', Offset(p.dx, plot.bottom + labelSize * .9),
           align: TextAlign.center);
     }
-    _text(canvas, 'months', Offset(plot.right, plot.bottom + labelSize * .9),
+    _text(canvas, 'age in months', Offset(plot.right, plot.bottom + labelSize * 2.5),
         align: TextAlign.right);
-    _text(canvas, unit, Offset(plot.left - 6, plot.top + labelSize * .2),
+    _text(canvas, unit, Offset(plot.left - 6, plot.top - labelSize * 1.2),
         align: TextAlign.right);
 
     // Healthy band between −2 and +2 SD.
@@ -236,7 +240,11 @@ class _GrowthChartPainter extends CustomPainter {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
-        style: TextStyle(color: palette.label, fontSize: labelSize),
+        style: TextStyle(
+          color: palette.label,
+          fontSize: labelSize,
+          fontFamily: fontFamily,
+        ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();

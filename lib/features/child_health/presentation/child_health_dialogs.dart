@@ -148,6 +148,14 @@ class _DateField extends StatelessWidget {
 InputDecoration _numberDecoration(String label, String unit, {String? helper}) =>
     InputDecoration(labelText: label, suffixText: unit, helperText: helper);
 
+/// Brand-blue segmented buttons, matching the clinical tab bar selection.
+final childSegmentStyle = SegmentedButton.styleFrom(
+  selectedBackgroundColor: DawaTokens.brandPrimaryPale,
+  selectedForegroundColor: DawaTokens.brandPrimary,
+  foregroundColor: DawaTokens.textSecondary,
+  side: const BorderSide(color: DawaTokens.borderStrong),
+);
+
 final _decimalOnly = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
 
 double? _parse(String text) => text.trim().isEmpty
@@ -251,6 +259,7 @@ class _AddChildDialogState extends State<_AddChildDialog> {
         ),
         const SizedBox(height: 14),
         SegmentedButton<ChildSex>(
+          style: childSegmentStyle,
           emptySelectionAllowed: true,
           segments: const [
             ButtonSegment(value: ChildSex.female, label: Text('Girl')),
@@ -551,6 +560,7 @@ class _RecordMeasurementDialogState extends State<_RecordMeasurementDialog> {
           ),
           const SizedBox(height: 10),
           SegmentedButton<MeasurementPosition>(
+            style: childSegmentStyle,
             segments: const [
               ButtonSegment(
                 value: MeasurementPosition.lying,

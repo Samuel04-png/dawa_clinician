@@ -604,6 +604,7 @@ class _GrowthTab extends StatelessWidget {
                 children: [
                   Text('Growth chart', style: DawaTextStyles.cardTitle),
                   SegmentedButton<GrowthIndicator>(
+                    style: childSegmentStyle,
                     segments: const [
                       ButtonSegment(value: GrowthIndicator.weightForAge, label: Text('Weight-for-age')),
                       ButtonSegment(
