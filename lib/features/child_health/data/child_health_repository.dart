@@ -28,7 +28,7 @@ class ChildHealthRepository {
   Future<List<VaccineScheduleEntry>> _schedule() async => _rows(await _request(
         () => _client
             .from('child_vaccine_schedule')
-            .select('vaccine_code,vaccine_name,dose_number,dose_label,age_in_days,display_order,active,category')
+            .select('vaccine_code,vaccine_name,dose_number,dose_label,age_in_days,display_order,active,category,max_age_in_days')
             .eq('active', true)
             .order('display_order'),
       )).map(VaccineScheduleEntry.fromMap).whereType<VaccineScheduleEntry>().toList();

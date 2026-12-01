@@ -84,9 +84,13 @@ class VaccineScheduleEntry {
     required this.ageInDays,
     required this.displayOrder,
     this.category = ChildScheduleCategory.vaccine,
+    this.maxAgeInDays,
   });
 
   final ChildScheduleCategory category;
+
+  /// Oldest age at which the dose may still be given; null means no limit.
+  final int? maxAgeInDays;
   bool get isSupplement => category != ChildScheduleCategory.vaccine;
   final String vaccineCode;
   final String vaccineName;
@@ -111,6 +115,7 @@ class VaccineScheduleEntry {
       ageInDays: age,
       displayOrder: _int(row['display_order']) ?? 0,
       category: childScheduleCategoryFrom(row['category']),
+      maxAgeInDays: _int(row['max_age_in_days']),
     );
   }
 }

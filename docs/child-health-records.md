@@ -111,3 +111,20 @@ clinic). The report is computed in the app by `ChildHealthReport.build`
 
 **Copy CSV** puts the whole report on the clipboard, ready to paste into a
 spreadsheet.
+
+## Clinical defaults applied 2026-12-01 (pending Dr Kalisto's review)
+
+Applied by migration `202612010001_apply_clinical_schedule_defaults.sql` (both projects) and in code. Dr Kalisto had not yet replied, so Samuel asked for researched defaults.
+
+| Item | Default | Source |
+| --- | --- | --- |
+| Malaria vaccine | **Active**: 4 doses at 6, 7, 8 and 18 months, labelled "Malaria vaccine". Sources name different products (R21/Matrix-M vs RTS,S). Zambia launched it on 27 Oct 2025 in 83 of 88 target districts, with the remaining 5 in 2026, so there is no district targeting. | [WHO AFRO](https://www.afro.who.int/countries/zambia/news/zambia-launches-malaria-vaccine-protect-over-half-million-children), [Gavi](https://www.gavi.org/vaccineswork/zambia-rolls-out-malaria-vaccine-and-not-moment-too-soon) |
+| IPV 2, OPV 4 | **Inactive**. No Zambian source confirms them. | none |
+| Overdue | Mothers see "Due" until 14 days after the due date, then "Overdue". Clinicians see overdue from the day after. Mother reminders follow the 14-day rule. | Product decision |
+| OPV 0 | Birth dose, given only in the first 14 days. After day 14 the mother sees "Birth dose window passed. Ask your clinic." It is not counted as overdue. | [WHO Table 1, Jan 2025](https://cdn.who.int/media/docs/default-source/immunization/immunization_schedules/table_1_january_2025_web_english.pdf) |
+| BCG | Catch-up allowed up to 12 months, then "window passed". | WHO Table 1, Jan 2025 |
+| MUAC | Red < 11.5 cm, yellow 11.5 to < 12.5 cm, green ≥ 12.5 cm. Clinicians see the zones; mothers see the number only. | WHO/UNICEF joint statement (2009); Zambia IMAM |
+| Vitamin A | 100,000 IU at 6–11 months, then 200,000 IU every 6 months from 12 to 59 months. | Zambia Child Health Week rounds |
+| Deworming | Every 6 months from 12 to 59 months: albendazole 200 mg under 24 months, 400 mg from 24 months. | Zambia Child Health Week rounds |
+
+`child_vaccine_schedule.max_age_in_days` holds each dose's window (OPV 0 = 14 days, BCG = 365 days). All of these remain data or constants, so Dr Kalisto's answers can still change them.

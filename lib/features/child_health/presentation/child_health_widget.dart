@@ -508,6 +508,7 @@ class _DoseRow extends StatelessWidget {
       VaccineDoseStatus.dueToday => ('Due today', ClinicalStatusTone.info, Icons.today_outlined),
       VaccineDoseStatus.upcoming => ('Upcoming', ClinicalStatusTone.neutral, Icons.schedule_rounded),
       VaccineDoseStatus.missed => ('Missed round', ClinicalStatusTone.neutral, Icons.remove_rounded),
+      VaccineDoseStatus.windowPassed => ('Window passed', ClinicalStatusTone.neutral, Icons.block_rounded),
     };
     final detail = record == null
         ? 'Due ${dateTimeFormat('d MMM y', dose.dueDate)}'
