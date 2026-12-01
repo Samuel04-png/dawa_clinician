@@ -111,6 +111,9 @@ export function buildRpcParams(body: ChildEvent): JsonRecord {
     safe.birth_weight_kg = range(record.birth_weight_kg, 0.3, 7, "birth_weight_kg");
     safe.birth_length_cm = range(record.birth_length_cm, 20, 65, "birth_length_cm");
     safe.place_of_birth = text(record.place_of_birth)?.slice(0, 120) ?? null;
+    const healthId = text(record.child_health_id)?.toUpperCase() ?? null;
+    safe.child_health_id =
+      healthId && /^DWC-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/.test(healthId) ? healthId : null;
   }
 
   return { p_event_id: eventId, p_event_type: eventType, p_record: safe };

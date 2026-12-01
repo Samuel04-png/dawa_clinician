@@ -34,3 +34,5 @@ export '/features/child_health/presentation/child_health_widget.dart'
     show ChildHealthWidget;
 export '/features/child_health/presentation/child_health_report_widget.dart'
     show ChildHealthReportWidget;
+export '/features/child_health/presentation/child_lookup_widget.dart'
+    show ChildLookupWidget;

@@ -43,7 +43,7 @@ class ChildHealthRepository {
     final children = _rows(await _request(
       () => _client
           .from('children')
-          .select('id,mother_id,name,sex,date_of_birth,birth_weight_kg,birth_length_cm,place_of_birth,source_project')
+          .select('id,mother_id,name,sex,date_of_birth,birth_weight_kg,birth_length_cm,place_of_birth,source_project,child_health_id')
           .eq('mother_id', motherId)
           .isFilter('source_deleted_at', null)
           .order('date_of_birth', ascending: false),
@@ -81,7 +81,7 @@ class ChildHealthRepository {
     final childRow = await _request(
       () => _client
           .from('children')
-          .select('id,mother_id,name,sex,date_of_birth,birth_weight_kg,birth_length_cm,place_of_birth,source_project')
+          .select('id,mother_id,name,sex,date_of_birth,birth_weight_kg,birth_length_cm,place_of_birth,source_project,child_health_id')
           .eq('id', childId)
           .maybeSingle(),
     );
@@ -159,7 +159,7 @@ class ChildHealthRepository {
     final results = await Future.wait<dynamic>([
       _request(() => _client
           .from('children')
-          .select('id,mother_id,name,sex,date_of_birth,birth_weight_kg,birth_length_cm,place_of_birth,source_project')
+          .select('id,mother_id,name,sex,date_of_birth,birth_weight_kg,birth_length_cm,place_of_birth,source_project,child_health_id')
           .isFilter('source_deleted_at', null)),
       _schedule(),
       _request(() => _client.from('child_immunizations').select('$_immunizationColumns,clinic_id')),
@@ -213,6 +213,27 @@ class ChildHealthRepository {
             ),
       ],
     );
+  }
+
+  /// Finds a child by Child Health ID (typed or scanned). Access follows the
+  /// same rule as the child record; returns null when nothing matches.
+  Future<ChildLookupResult?> findByHealthId(String childHealthId) async {
+    try {
+      final rows = _rows(await _request(() => _client.rpc(
+            'find_child_by_health_id',
+            params: {'p_child_health_id': childHealthId},
+          )));
+      if (rows.isEmpty) return null;
+      final row = rows.first;
+      return ChildLookupResult(
+        childId: row['child_id'].toString(),
+        name: row['name']?.toString() ?? 'Unnamed child',
+        dateOfBirth: parseChildDate(row['date_of_birth']),
+        motherName: row['mother_name']?.toString(),
+      );
+    } on PostgrestException catch (error) {
+      throw ChildHealthException(messageFor(error));
+    }
   }
 
   Future<String> createChild({
@@ -414,4 +435,19 @@ class OpenChildVisit {
   final String id;
   final DateTime date;
   final String? reason;
+}
+
+@immutable
+class ChildLookupResult {
+  const ChildLookupResult({
+    required this.childId,
+    required this.name,
+    this.dateOfBirth,
+    this.motherName,
+  });
+
+  final String childId;
+  final String name;
+  final DateTime? dateOfBirth;
+  final String? motherName;
 }

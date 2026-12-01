@@ -22,6 +22,7 @@ class ChildProfile {
     this.birthWeightKg,
     this.birthLengthCm,
     this.placeOfBirth,
+    this.childHealthId,
     this.fromDawaMom = false,
   });
 
@@ -33,6 +34,9 @@ class ChildProfile {
   final double? birthWeightKg;
   final double? birthLengthCm;
   final String? placeOfBirth;
+
+  /// Opaque ID shown as a QR code; see ChildHealthId.
+  final String? childHealthId;
 
   /// Entered by the mother in DawaMom.
   final bool fromDawaMom;
@@ -59,6 +63,7 @@ class ChildProfile {
       birthWeightKg: _double(row['birth_weight_kg']),
       birthLengthCm: _double(row['birth_length_cm']),
       placeOfBirth: _text(row['place_of_birth']),
+      childHealthId: _text(row['child_health_id']),
       fromDawaMom: row['source_project']?.toString() == 'dawa_mom',
     );
   }

@@ -1,0 +1,256 @@
+import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+
+import '/components/clinical_navigation_shell.dart';
+import '/components/clinical_workspace_components.dart';
+import '/components/dawa_design_system.dart';
+import '/features/child_health/data/child_health_repository.dart';
+import '/features/child_health/domain/child_age.dart';
+import '/features/child_health/domain/child_health_id.dart';
+import '/features/child_health/presentation/child_health_widget.dart';
+import '/flutter_flow/flutter_flow_util.dart';
+
+/// Find a child by the Child Health ID on the mother's DawaMom card: scan the
+/// QR code or type the ID. Access follows the child record's own rules.
+class ChildLookupWidget extends StatefulWidget {
+  const ChildLookupWidget({super.key, this.repository, this.wrapInShell = true});
+
+  final ChildHealthRepository? repository;
+  final bool wrapInShell;
+
+  static String routeName = 'ChildLookup';
+  static String routePath = '/childLookup';
+
+  @override
+  State<ChildLookupWidget> createState() => _ChildLookupWidgetState();
+}
+
+class _ChildLookupWidgetState extends State<ChildLookupWidget> {
+  late final ChildHealthRepository _repository = widget.repository ?? ChildHealthRepository();
+  final _input = TextEditingController();
+  bool _searching = false;
+  String? _message;
+  ChildLookupResult? _result;
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  Future<void> _find([String? raw]) async {
+    final id = ChildHealthId.normalize(raw ?? _input.text);
+    if (id == null) {
+      setState(() {
+        _result = null;
+        _message = 'Enter a Child Health ID like DWC-7KQM-X3PA.';
+      });
+      return;
+    }
+    _input.text = id;
+    setState(() {
+      _searching = true;
+      _message = null;
+      _result = null;
+    });
+    try {
+      final result = await _repository.findByHealthId(id);
+      if (!mounted) return;
+      setState(() {
+        _searching = false;
+        _result = result;
+        _message = result == null
+            ? 'No child with this ID is on records you can access.'
+            : null;
+      });
+    } on ChildHealthException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _searching = false;
+        _message = error.message;
+      });
+    }
+  }
+
+  Future<void> _scan() async {
+    final scanned = await Navigator.of(context).push<String>(
+      MaterialPageRoute(fullscreenDialog: true, builder: (_) => const _ScannerPage()),
+    );
+    if (scanned != null && mounted) await _find(scanned);
+  }
+
+  void _open(ChildLookupResult result) => context.pushNamed(
+        ChildHealthWidget.routeName,
+        queryParameters: {'childId': result.childId},
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final body = Material(
+      color: Colors.transparent,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 16),
+                    label: const Text('Patients'),
+                  ),
+                ),
+                Semantics(header: true, child: Text('Find a child', style: DawaTextStyles.pageTitle)),
+                const SizedBox(height: 4),
+                Text(
+                  'Scan the QR code on the mother’s DawaMom app, or type the Child Health ID.',
+                  style: DawaTextStyles.secondary,
+                ),
+                const SizedBox(height: 20),
+                DawaCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      FilledButton.icon(
+                        key: const ValueKey('child-lookup-scan'),
+                        onPressed: _searching ? null : _scan,
+                        icon: const Icon(Icons.qr_code_scanner_rounded),
+                        label: const Text('Scan QR code'),
+                        style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(children: [
+                        const Expanded(child: Divider(color: DawaTokens.border)),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Text('or', style: DawaTextStyles.secondary),
+                        ),
+                        const Expanded(child: Divider(color: DawaTokens.border)),
+                      ]),
+                      const SizedBox(height: 16),
+                      TextField(
+                        key: const ValueKey('child-lookup-input'),
+                        controller: _input,
+                        textCapitalization: TextCapitalization.characters,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: (_) => _find(),
+                        decoration: const InputDecoration(
+                          labelText: 'Child Health ID',
+                          hintText: 'DWC-7KQM-X3PA',
+                          prefixIcon: Icon(Icons.badge_outlined),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        key: const ValueKey('child-lookup-find'),
+                        onPressed: _searching ? null : () => _find(),
+                        child: _searching
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Text('Find child'),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_message != null) ...[
+                  const SizedBox(height: 16),
+                  ClinicalInlineBanner(
+                    tone: ClinicalBannerTone.warning,
+                    title: 'Not found',
+                    message: _message!,
+                  ),
+                ],
+                if (_result != null) ...[
+                  const SizedBox(height: 16),
+                  DawaCard(
+                    key: const ValueKey('child-lookup-result'),
+                    onTap: () => _open(_result!),
+                    child: Row(children: [
+                      DawaAvatarCircle(name: _result!.name, size: 40),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(_result!.name, style: DawaTextStyles.cardTitle),
+                          Text(
+                            [
+                              if (_result!.dateOfBirth != null)
+                                '${ChildAge.label(_result!.dateOfBirth!, DateTime.now())} · born ${dateTimeFormat('d MMM y', _result!.dateOfBirth!)}',
+                              if (_result!.motherName != null) 'Mother: ${_result!.motherName}',
+                            ].join('\n'),
+                            style: DawaTextStyles.secondary,
+                          ),
+                        ]),
+                      ),
+                      const Icon(Icons.chevron_right_rounded, color: DawaTokens.textMuted),
+                    ]),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return widget.wrapInShell ? ClinicalNavigationShell(child: body) : body;
+  }
+}
+
+/// Camera view that returns the first `dawa-child:` code it sees and ignores
+/// every other QR code.
+class _ScannerPage extends StatefulWidget {
+  const _ScannerPage();
+
+  @override
+  State<_ScannerPage> createState() => _ScannerPageState();
+}
+
+class _ScannerPageState extends State<_ScannerPage> {
+  bool _done = false;
+
+  void _onDetect(BarcodeCapture capture) {
+    if (_done) return;
+    for (final code in capture.barcodes) {
+      final id = ChildHealthId.normalize(code.rawValue);
+      if (id != null && (code.rawValue ?? '').toLowerCase().startsWith(ChildHealthId.qrPrefix)) {
+        _done = true;
+        Navigator.of(context).pop(id);
+        return;
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(title: const Text('Scan Child Health ID')),
+        body: Stack(children: [
+          MobileScanner(
+            onDetect: _onDetect,
+            errorBuilder: (context, error) => Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'The camera is not available. Go back and type the Child Health ID instead.',
+                  textAlign: TextAlign.center,
+                  style: DawaTextStyles.body.copyWith(color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 24,
+            right: 24,
+            bottom: 32,
+            child: Text(
+              'Point the camera at the QR code in the mother’s DawaMom app.',
+              textAlign: TextAlign.center,
+              style: DawaTextStyles.body.copyWith(color: Colors.white),
+            ),
+          ),
+        ]),
+      );
+}

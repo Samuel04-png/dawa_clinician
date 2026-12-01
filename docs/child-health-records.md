@@ -128,3 +128,14 @@ Applied by migration `202612010001_apply_clinical_schedule_defaults.sql` (both p
 | Deworming | Every 6 months from 12 to 59 months: albendazole 200 mg under 24 months, 400 mg from 24 months. | Zambia Child Health Week rounds |
 
 `child_vaccine_schedule.max_age_in_days` holds each dose's window (OPV 0 = 14 days, BCG = 365 days). All of these remain data or constants, so Dr Kalisto's answers can still change them.
+
+## Child Health ID and QR lookup (migration `202612010002_add_child_health_id.sql`, both projects)
+
+Every child has a `child_health_id` such as `DWC-7KQM-X3PA`. It is random and opaque: it encodes no name, date or phone number. The alphabet leaves out 0/O and 1/I/L so the ID can be read out.
+
+- The ID is generated where the child is created and travels in `child.upsert`, so both apps show the same ID. Receivers keep an existing ID.
+- **DawaMom:** the Baby tab shows the ID and a QR code encoding `dawa-child:<ID>`. Tap it for a larger code to show at the clinic.
+- **DawaClinician:** go to Patients → **Find child** (`/childLookup`), then scan the QR code (camera, `mobile_scanner`) or type the ID.
+  - The lookup calls `find_child_by_health_id`, which is gated by `can_access_child_health()`, the same access rule as the child record.
+  - Other QR codes are ignored.
+  - iOS needs `NSCameraUsageDescription`, which is now in `Info.plist`.

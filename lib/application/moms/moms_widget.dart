@@ -9,6 +9,7 @@ import '/application/home/data/home_dashboard_repository.dart';
 import '/application/home/widgets/home_dashboard_content.dart';
 import '/application/patient_details/patient_details_widget.dart';
 import '/features/child_health/presentation/child_health_report_widget.dart';
+import '/features/child_health/presentation/child_lookup_widget.dart';
 import '/backend/backend.dart';
 import '/components/navigation_design_system.dart';
 import '/components/workspace_page_header.dart';
@@ -121,6 +122,15 @@ class _MomsWidgetState extends State<MomsWidget> {
             onOpenNavigation: openNavigation,
             deviceManager: widget.deviceManager,
             action: Wrap(spacing: 10, runSpacing: 10, children: [
+              OutlinedButton.icon(
+                  key: const ValueKey('patients-find-child'),
+                  onPressed: () => context.pushNamed(ChildLookupWidget.routeName),
+                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                  label: const Text('Find child'),
+                  style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)))),
               OutlinedButton.icon(
                   key: const ValueKey('patients-child-health-report'),
                   onPressed: () =>
