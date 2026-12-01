@@ -70,6 +70,8 @@ CERVICAL_DEVICE_RETRY_INTERVAL_SECONDS=5
 | `GEMINI_ULTRASOUND_MODEL` | `analyze-ultrasound-image` | Optional ultrasound-specific Gemini model override. |
 | `HUGGINGFACE_API_TOKEN` | `analyze-via-image` | Hugging Face inference token. |
 | `HUGGINGFACE_VIA_MODEL` | `analyze-via-image` | VIA/CaCx model identifier. |
+| `DAWA_CLINICIAN_SYNC_SECRET` | `sync-dawa-mom-child` (and the other `sync-dawa-mom-*` receivers) | Shared server-to-server secret checked against `x-dawa-sync-secret`. Same value as the DawaMom secret of the same name. |
+| `DAWA_MOM_CHILD_HEALTH_URL` | `process-dawa-mom-status-outbox` | Optional. DawaMom `receive-dawa-clinician-child-health` URL. While unset, only child-health events wait in the outbox; appointment callbacks are unaffected. See `docs/child-health-records.md`. |
 
 ## Migration Tool Variables
 

@@ -1,0 +1,81 @@
+# Child health records (postnatal Phase 1)
+
+Clinicians reach a child from the mother's patient record (**Patients → patient
+→ Children**). The child record (`/childHealth?childId=`) has two tabs:
+
+- **Immunisation:** due and overdue doses with a one-tap *Record*, the full card
+  grouped by visit age, and *Corrections* (entries voided as entered in error).
+- **Growth:** the latest measurement with WAZ, HAZ, WHZ and MUAC, flags, the
+  weight-for-age and length/height-for-age charts against the WHO Child Growth
+  Standards, and the measurement history with z-scores.
+
+Code: `lib/features/child_health/`. Migration:
+`supabase/migrations/202611300001_add_child_health_records.sql`. Verification:
+`supabase/tests/child_health_records.sql`.
+
+## Clinical rules (verify before release)
+
+| Rule | Value | Where |
+| --- | --- | --- |
+| EPI schedule | Zambia EPI defaults, identical to DawaMom | `child_vaccine_schedule` table |
+| Open questions (inactive) | R21 at 6/7/8/18 months, IPV 2 at 9 months, OPV 4 (no age) | `active = false` |
+| Overdue | the day after the due date | `ChildVaccineRules.overdueGraceDays` |
+| Underweight / stunted / wasted | WAZ / HAZ / WHZ < −2 (severe < −3) | `GrowthThresholds` |
+| MUAC zones (6–59 months) | red < 11.5, yellow 11.5 to < 12.5, green ≥ 12.5 cm | `GrowthThresholds`; verify against Zambia IMAM guidance |
+| Low birth weight | < 2.5 kg | `ChildProfile.lowBirthWeight` |
+| Ranges | weight 0.5–30 kg, length/height 30–125 cm, MUAC 5–25 cm | RPCs and `MeasurementDraft` |
+| Lying/standing | default lying under 24 months, standing from 24; WHO ±0.7 cm adjustment | `record_child_growth_measurement`, `GrowthAssessment` |
+
+**The EPI schedule and the growth/MUAC thresholds need clinical verification
+against current MoH and IMAM guidance before release.** Setting a schedule row
+`active = true` (with an `age_in_days`) shows it in the app without a release.
+The schedule is seeded separately in each Supabase project: change both.
+
+The WHO LMS tables are bundled at `assets/who_growth/` (source and checksums in
+`SOURCE.md`); z-scores are computed in the app and are not stored.
+
+## Writes and access
+
+The four tables are select-only for clients
+(`current_clinician_id() is not null or current_clinician_is_admin()`, the same
+scoping as synced DawaMom risk alerts). All writes go through RPCs that check
+that scope and stamp the signed-in clinician and their clinic:
+
+| RPC | Purpose |
+| --- | --- |
+| `create_child_for_patient` | Add a child (name, sex, DOB under 5 years, optional birth weight/length) |
+| `record_child_immunization` | Active schedule dose; not in the future, not before DOB; one recorded dose per vaccine/dose |
+| `record_child_growth_measurement` | Ranges and date rules; blocks the same child/date/values twice |
+| `void_child_health_record` | Entered in error: reason ≥ 5 characters; keeps who and when; never deletes |
+
+## Sync with DawaMom
+
+| Direction | Events | Transport |
+| --- | --- | --- |
+| DawaMom → Clinician | `child.upsert`, `child.archived` | DawaMom outbox → `sync-dawa-mom-child` → `apply_dawa_mom_child` |
+| Clinician → DawaMom | `child.upsert` (clinician-created), `child_immunization.upsert/.voided`, `child_growth.upsert/.voided` | `integration_outbox` (aggregate `child`) → `process-dawa-mom-status-outbox` → DawaMom `receive-dawa-clinician-child-health` |
+
+Only children of mothers with `source_project = 'dawa_mom'` are sent to DawaMom.
+Both receivers are idempotent (replay ledger plus stable source ids) and ignore
+stale versions. Example dose payload:
+
+```json
+{
+  "event_id": "uuid", "event_type": "child_immunization.upsert",
+  "source": "dawa_clinician", "clinician_child_id": "uuid",
+  "source_child_id": "DawaMom child uuid or null", "source_mother_id": "uuid",
+  "record_id": "uuid", "vaccine_code": "BCG", "dose_number": 1,
+  "date_given": "2026-11-30", "facility_name": "…", "batch_number": null,
+  "recorded_by_name": "…", "void_reason": null, "voided_at": null,
+  "source_updated_at": "…"
+}
+```
+
+Deployment order: apply the migration, deploy `sync-dawa-mom-child` and the
+updated `process-dawa-mom-status-outbox`, then set `DAWA_MOM_CHILD_HEALTH_URL`
+once DawaMom has deployed its receiver. Secrets: `DAWA_CLINICIAN_SYNC_SECRET`
+(inbound) and `DAWA_MOM_SYNC_SECRET` (outbound) are the existing ones.
+
+Note: the outbox claim waits for earlier events of the same child to complete.
+A permanently failed child event therefore holds later events for that child
+until it is resolved, the same behaviour as appointment callbacks.

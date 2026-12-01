@@ -220,6 +220,14 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           ),
         ),
         FFRoute(
+          name: ChildHealthWidget.routeName,
+          path: ChildHealthWidget.routePath,
+          requireAuth: true,
+          builder: (context, params) => ChildHealthWidget(
+            childId: params.getParam('childId', ParamType.String),
+          ),
+        ),
+        FFRoute(
           name: EncounterWidget.routeName,
           path: EncounterWidget.routePath,
           requireAuth: true,

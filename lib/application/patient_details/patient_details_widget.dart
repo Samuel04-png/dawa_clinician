@@ -5,6 +5,7 @@ import '/application/cacx/cacx_widget.dart';
 import '/application/mom_details/mom_details_widget.dart';
 import '/backend/backend.dart';
 import '/components/missing_patient_context.dart';
+import '/features/child_health/presentation/patient_children_card.dart';
 import '/backend/supabase/supabase_config.dart';
 import '/components/dawa_design_system.dart';
 import '/flutter_flow/custom_functions.dart' as functions;
@@ -166,7 +167,17 @@ class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
             final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
             final padding = size.maxWidth < 600 ? 16.0 : 24.0;
             final columns = size.maxWidth - padding * 2 >= 720 && !largeText;
-            final profile = _buildPatientProfileCard(patient);
+            final profile = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildPatientProfileCard(patient),
+                const SizedBox(height: 20),
+                PatientChildrenCard(
+                  key: ValueKey('patient-children-${patient.reference.id}'),
+                  motherId: patient.reference.id,
+                ),
+              ],
+            );
             final screenings = _buildScreeningWorkspace(patient, history);
             return SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(padding, 20, padding, 32),
