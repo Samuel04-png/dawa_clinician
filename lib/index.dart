@@ -32,3 +32,5 @@ export '/features/services/presentation/clinician_service_catalog_admin_widget.d
     show ClinicianServiceCatalogAdminWidget;
 export '/features/child_health/presentation/child_health_widget.dart'
     show ChildHealthWidget;
+export '/features/child_health/presentation/child_health_report_widget.dart'
+    show ChildHealthReportWidget;

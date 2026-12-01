@@ -79,3 +79,52 @@ once DawaMom has deployed its receiver. Secrets: `DAWA_CLINICIAN_SYNC_SECRET`
 Note: the outbox claim waits for earlier events of the same child to complete.
 A permanently failed child event therefore holds later events for that child
 until it is resolved, the same behaviour as appointment callbacks.
+
+## Phase 2
+
+Migration `202611300002_add_child_supplements.sql` adds the schedule `category`
+column and seeds the vitamin A and deworming rounds (identical to DawaMom
+`202611300004`). **Verify them against Zambia Child Health Week guidance.** They
+appear in a "Vitamin A and deworming" card on the Immunisation tab and record
+through the existing RPCs and sync events.
+
+**Visits booked in DawaMom:** a mother can book a child health visit, which
+arrives as an existing appointment with `appointment_type = 'child_immunization'`
+and the doses in the reason. After recording a dose, the clinician is offered
+**Mark the visit attended** for an open child visit dated today or earlier. That
+uses `update_dawa_mom_appointment_status`, which syncs the completed status to
+DawaMom. Visits still open after their date count as missed in the report.
+
+**Child health report:** opened from the "Child health report" button on the
+Patients page, at `/childHealthReport`. You choose a period (this month, last
+month, last 3 months) and a scope (all records, or records entered at your
+clinic). The report is computed in the app by `ChildHealthReport.build`
+(unit-tested) and stores nothing. It shows:
+
+- doses given by vaccine and dose (voided entries excluded)
+- fully immunised under 1 (12–23 months) and under 2 (24–35 months), against active vaccine rows only
+- the Penta 1 → 3 dropout
+- zero-dose children (older than 10 weeks with no Penta 1)
+- vitamin A coverage in the last 6 months
+- growth flags, MUAC zones and low birth weight, from each child's latest measurement
+- children to follow up: overdue doses or a missed visit, with the mother's name and phone
+
+**Copy CSV** puts the whole report on the clipboard, ready to paste into a
+spreadsheet.
+
+## Clinical defaults applied 2026-12-01 (pending Dr Kalisto's review)
+
+Applied by migration `202612010001_apply_clinical_schedule_defaults.sql` (both projects) and in code. Dr Kalisto had not yet replied, so Samuel asked for researched defaults.
+
+| Item | Default | Source |
+| --- | --- | --- |
+| Malaria vaccine | **Active**: 4 doses at 6, 7, 8 and 18 months, labelled "Malaria vaccine". Sources name different products (R21/Matrix-M vs RTS,S). Zambia launched it on 27 Oct 2025 in 83 of 88 target districts, with the remaining 5 in 2026, so there is no district targeting. | [WHO AFRO](https://www.afro.who.int/countries/zambia/news/zambia-launches-malaria-vaccine-protect-over-half-million-children), [Gavi](https://www.gavi.org/vaccineswork/zambia-rolls-out-malaria-vaccine-and-not-moment-too-soon) |
+| IPV 2, OPV 4 | **Inactive**. No Zambian source confirms them. | none |
+| Overdue | Mothers see "Due" until 14 days after the due date, then "Overdue". Clinicians see overdue from the day after. Mother reminders follow the 14-day rule. | Product decision |
+| OPV 0 | Birth dose, given only in the first 14 days. After day 14 the mother sees "Birth dose window passed. Ask your clinic." It is not counted as overdue. | [WHO Table 1, Jan 2025](https://cdn.who.int/media/docs/default-source/immunization/immunization_schedules/table_1_january_2025_web_english.pdf) |
+| BCG | Catch-up allowed up to 12 months, then "window passed". | WHO Table 1, Jan 2025 |
+| MUAC | Red < 11.5 cm, yellow 11.5 to < 12.5 cm, green ≥ 12.5 cm. Clinicians see the zones; mothers see the number only. | WHO/UNICEF joint statement (2009); Zambia IMAM |
+| Vitamin A | 100,000 IU at 6–11 months, then 200,000 IU every 6 months from 12 to 59 months. | Zambia Child Health Week rounds |
+| Deworming | Every 6 months from 12 to 59 months: albendazole 200 mg under 24 months, 400 mg from 24 months. | Zambia Child Health Week rounds |
+
+`child_vaccine_schedule.max_age_in_days` holds each dose's window (OPV 0 = 14 days, BCG = 365 days). All of these remain data or constants, so Dr Kalisto's answers can still change them.

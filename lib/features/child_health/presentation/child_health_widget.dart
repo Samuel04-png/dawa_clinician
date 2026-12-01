@@ -65,12 +65,54 @@ class _ChildHealthWidgetState extends State<ChildHealthWidget> {
       context,
       repository: _repository,
       child: record.child,
-      card: record.card(DateTime.now()),
+      card: record.allDosesCard(DateTime.now()),
       initial: dose,
     );
     if (saved && mounted) {
       _reload();
       _toast('Dose recorded. It will appear in the mother’s DawaMom card after sync.');
+      await _offerVisitAttended(record);
+    }
+  }
+
+  /// If the mother booked a child-health visit for today or earlier that is
+  /// still open, offer to mark it attended (syncs to DawaMom).
+  Future<void> _offerVisitAttended(ChildHealthRecord record) async {
+    List<OpenChildVisit> visits;
+    try {
+      visits = await _repository.loadOpenChildVisits(record.child.motherId);
+    } catch (_) {
+      return;
+    }
+    if (visits.isEmpty || !mounted) return;
+    final visit = visits.last;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Mark the visit attended?'),
+        content: Text(
+          'The mother booked a child health visit for ${dateTimeFormat('d MMM y', visit.date)}'
+          '${visit.reason == null ? '' : ' (${visit.reason})'}. Marking it attended updates her DawaMom app.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Not now'),
+          ),
+          FilledButton(
+            key: const ValueKey('child-visit-attended'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Mark attended'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    try {
+      await _repository.markVisitAttended(visit.id);
+      if (mounted) _toast('Visit marked attended.');
+    } on ChildHealthException catch (error) {
+      if (mounted) _toast(error.message);
     }
   }
 
@@ -235,7 +277,7 @@ class _ChildHealthWidgetState extends State<ChildHealthWidget> {
       ),
       FilledButton.icon(
         key: const ValueKey('child-record-vaccine'),
-        onPressed: record.card(DateTime.now()).isComplete ? null : () => _recordDose(record),
+        onPressed: record.allDosesCard(DateTime.now()).isComplete ? null : () => _recordDose(record),
         icon: const Icon(Icons.vaccines_outlined, size: 18),
         label: const Text('Record vaccine'),
       ),
@@ -431,6 +473,8 @@ class _ImmunisationTab extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        _SupplementCard(record: record, onRecord: onRecord, onVoid: onVoid),
         if (voided.isNotEmpty) ...[
           const SizedBox(height: 16),
           _VoidedList(
@@ -463,6 +507,8 @@ class _DoseRow extends StatelessWidget {
       VaccineDoseStatus.overdue => ('Overdue', ClinicalStatusTone.warning, Icons.event_busy_outlined),
       VaccineDoseStatus.dueToday => ('Due today', ClinicalStatusTone.info, Icons.today_outlined),
       VaccineDoseStatus.upcoming => ('Upcoming', ClinicalStatusTone.neutral, Icons.schedule_rounded),
+      VaccineDoseStatus.missed => ('Missed round', ClinicalStatusTone.neutral, Icons.remove_rounded),
+      VaccineDoseStatus.windowPassed => ('Window passed', ClinicalStatusTone.neutral, Icons.block_rounded),
     };
     final detail = record == null
         ? 'Due ${dateTimeFormat('d MMM y', dose.dueDate)}'
@@ -828,6 +874,64 @@ class _FlagChip extends StatelessWidget {
               style: DawaTextStyles.secondary
                   .copyWith(color: foreground, fontWeight: FontWeight.w700, fontSize: 12)),
         ]),
+      ),
+    );
+  }
+}
+
+/// Vitamin A and deworming rounds on the immunisation tab.
+class _SupplementCard extends StatelessWidget {
+  const _SupplementCard({required this.record, required this.onRecord, required this.onVoid});
+
+  final ChildHealthRecord record;
+  final ValueChanged<VaccineScheduleEntry> onRecord;
+  final ValueChanged<ImmunizationRecord> onVoid;
+
+  @override
+  Widget build(BuildContext context) {
+    final card = record.supplementCard(DateTime.now());
+    if (card.isEmpty) return const SizedBox.shrink();
+    final ageDays = DateTime.now().difference(record.child.dateOfBirth).inDays;
+    final shown = <VaccineAgeGroup>[];
+    for (final group in card.groups) {
+      shown.add(group);
+      if (group.ageInDays > ageDays) break;
+    }
+    return DawaCard(
+      key: const ValueKey('child-supplement-card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Vitamin A and deworming', style: DawaTextStyles.cardTitle),
+          Text('Every 6 months · verify against Child Health Week guidance',
+              style: DawaTextStyles.secondary.copyWith(fontSize: 12)),
+          const SizedBox(height: 8),
+          for (final group in shown) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: Text(vaccineVisitLabel(group.ageInDays).toUpperCase(),
+                  style: DawaTextStyles.label.copyWith(color: DawaTokens.textMuted)),
+            ),
+            for (final dose in group.doses)
+              _DoseRow(
+                dose: dose,
+                trailing: dose.record != null
+                    ? IconButton(
+                        tooltip: 'Mark as entered in error',
+                        icon: const Icon(Icons.more_horiz_rounded),
+                        onPressed: () => onVoid(dose.record!),
+                      )
+                    : (dose.status == VaccineDoseStatus.overdue ||
+                            dose.status == VaccineDoseStatus.dueToday)
+                        ? TextButton(
+                            key: ValueKey('record-${dose.entry.key}'),
+                            onPressed: () => onRecord(dose.entry),
+                            child: const Text('Record'),
+                          )
+                        : null,
+              ),
+          ],
+        ],
       ),
     );
   }

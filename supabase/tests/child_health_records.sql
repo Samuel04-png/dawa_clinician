@@ -148,6 +148,13 @@ begin
   exception when insufficient_privilege then null;
   end;
 
+  -- Phase 2: supplements record through the same RPC as vaccines.
+  perform public.record_child_immunization(child, 'VITA', 1, current_date);
+  if not exists (select 1 from public.child_vaccine_schedule
+                 where vaccine_code = 'DEWORM' and category = 'deworming') then
+    raise exception 'Deworming rounds are missing from the schedule';
+  end if;
+
   insert into verify_ids select 'clinic_child',
     public.create_child_for_patient('TEST_CLINIC_ONLY_MOTHER', 'Clinic Baby', 'male', current_date - 10, 2.9);
 end;
@@ -163,8 +170,9 @@ declare
 begin
   if (select array_agg(event_type order by event_type) from public.integration_outbox
       where aggregate_type = 'child' and aggregate_id = child::text)
-     is distinct from array['child_growth.upsert', 'child_growth.voided', 'child_immunization.upsert'] then
-    raise exception 'Expected one dose, one measurement and one void event';
+     is distinct from array['child_growth.upsert', 'child_growth.voided',
+                            'child_immunization.upsert', 'child_immunization.upsert'] then
+    raise exception 'Expected two doses, one measurement and one void event';
   end if;
   if exists (select 1 from public.integration_outbox where aggregate_id = clinic_child::text) then
     raise exception 'A clinic-only patient''s child was queued for Dawa Mom';
@@ -174,7 +182,8 @@ begin
     raise exception 'A Dawa Mom child echoed back to Dawa Mom';
   end if;
   if (select payload ->> 'source_child_id' from public.integration_outbox
-      where aggregate_id = child::text and event_type = 'child_immunization.upsert')
+      where aggregate_id = child::text and event_type = 'child_immunization.upsert'
+        and payload ->> 'vaccine_code' = 'BCG')
      <> 'e3000000-0000-0000-0000-000000000001' then
     raise exception 'Dose event lost the Dawa Mom child identity';
   end if;
