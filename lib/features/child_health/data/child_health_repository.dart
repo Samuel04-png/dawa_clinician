@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '/backend/supabase/supabase_config.dart';
+import '/features/appointments/data/clinician_appointment_repository.dart';
+import '/features/child_health/domain/child_health_report.dart';
 import '/features/child_health/domain/child_records.dart';
 import '/features/child_health/domain/child_vaccine_card.dart';
 
@@ -26,7 +28,7 @@ class ChildHealthRepository {
   Future<List<VaccineScheduleEntry>> _schedule() async => _rows(await _request(
         () => _client
             .from('child_vaccine_schedule')
-            .select('vaccine_code,vaccine_name,dose_number,dose_label,age_in_days,display_order,active')
+            .select('vaccine_code,vaccine_name,dose_number,dose_label,age_in_days,display_order,active,category')
             .eq('active', true)
             .order('display_order'),
       )).map(VaccineScheduleEntry.fromMap).whereType<VaccineScheduleEntry>().toList();
@@ -111,6 +113,105 @@ class ChildHealthRepository {
           .map(GrowthMeasurement.fromMap)
           .whereType<GrowthMeasurement>()
           .toList(),
+    );
+  }
+
+  /// Child-health visits booked through DawaMom for this mother that are due
+  /// today or earlier and not yet completed (existing appointments table).
+  Future<List<OpenChildVisit>> loadOpenChildVisits(String motherId) async {
+    final now = DateTime.now();
+    final rows = _rows(await _request(
+      () => _client
+          .from('appointments')
+          .select('id,appointment_date,start_time,status,reason')
+          .eq('patient_record_id', motherId)
+          .eq('appointment_type', 'child_immunization')
+          .inFilter('status', ['pending', 'confirmed', 'rescheduled'])
+          .lte('appointment_date', dateId(now))
+          .order('appointment_date'),
+    ));
+    return [
+      for (final row in rows)
+        if (parseChildDate(row['appointment_date']) != null)
+          OpenChildVisit(
+            id: row['id'].toString(),
+            date: parseChildDate(row['appointment_date'])!,
+            reason: row['reason']?.toString(),
+          ),
+    ];
+  }
+
+  /// Marks a child-health visit attended through the existing appointment
+  /// status RPC, which syncs the change back to DawaMom.
+  Future<void> markVisitAttended(String appointmentId) async {
+    try {
+      await ClinicianAppointmentRepository(client: _injected)
+          .updateStatus(appointmentId: appointmentId, status: 'completed');
+    } on PostgrestException catch (error) {
+      throw ChildHealthException(messageFor(error));
+    }
+  }
+
+  /// Everything the facility report needs, limited by RLS to what the
+  /// signed-in clinician may read. With [clinicOnly], only children with a
+  /// dose or measurement recorded at the clinician's clinic are included.
+  Future<ChildReportInput> loadReportInput({bool clinicOnly = false}) async {
+    final results = await Future.wait<dynamic>([
+      _request(() => _client
+          .from('children')
+          .select('id,mother_id,name,sex,date_of_birth,birth_weight_kg,birth_length_cm,place_of_birth,source_project')
+          .isFilter('source_deleted_at', null)),
+      _schedule(),
+      _request(() => _client.from('child_immunizations').select('$_immunizationColumns,clinic_id')),
+      _request(() => _client.from('child_growth_measurements').select('$_growthColumns,clinic_id')),
+      _request(() => _client
+          .from('appointments')
+          .select('patient_record_id,appointment_date,status,reason')
+          .eq('appointment_type', 'child_immunization')),
+      clinicOnly ? _request(() => _client.rpc('current_clinician_id')) : Future.value(null),
+    ]);
+    var children = _rows(results[0]).map(ChildProfile.fromMap).whereType<ChildProfile>().toList();
+    final doseRows = _rows(results[2]);
+    final growthRows = _rows(results[3]);
+    if (clinicOnly) {
+      final doctorId = results[5]?.toString();
+      final clinicRows = doctorId == null
+          ? const <Map<String, dynamic>>[]
+          : _rows(await _request(() => _client.from('doctor').select('clinic_id').eq('id', doctorId)));
+      final clinicId = clinicRows.isEmpty ? null : clinicRows.first['clinic_id']?.toString();
+      final atClinic = {
+        for (final row in [...doseRows, ...growthRows])
+          if (clinicId != null && row['clinic_id']?.toString() == clinicId) row['child_id'].toString(),
+      };
+      children = children.where((c) => atClinic.contains(c.id)).toList();
+    }
+    final motherIds = children.map((c) => c.motherId).toSet().toList();
+    final mothers = motherIds.isEmpty
+        ? const <Map<String, dynamic>>[]
+        : _rows(await _request(() =>
+            _client.from('mother').select('id,name,phone_number').inFilter('id', motherIds)));
+    return ChildReportInput(
+      children: children,
+      schedule: results[1] as List<VaccineScheduleEntry>,
+      immunizations: doseRows.map(ImmunizationRecord.fromMap).whereType<ImmunizationRecord>().toList(),
+      measurements: growthRows.map(GrowthMeasurement.fromMap).whereType<GrowthMeasurement>().toList(),
+      mothers: {
+        for (final m in mothers)
+          m['id'].toString(): (
+            (m['name']?.toString().trim().isNotEmpty ?? false) ? m['name'].toString() : 'Unnamed patient',
+            m['phone_number']?.toString(),
+          ),
+      },
+      visits: [
+        for (final row in _rows(results[4]))
+          if (parseChildDate(row['appointment_date']) != null)
+            ReportVisit(
+              motherId: row['patient_record_id']?.toString() ?? '',
+              date: parseChildDate(row['appointment_date'])!,
+              status: row['status']?.toString() ?? 'pending',
+              reason: row['reason']?.toString(),
+            ),
+      ],
     );
   }
 
@@ -228,6 +329,24 @@ class ChildHealthRecord {
         today: today,
       );
 
+  /// Vitamin A and deworming rounds.
+  ChildVaccineCard supplementCard(DateTime today) => ChildVaccineCard.build(
+        child: child,
+        schedule: schedule,
+        records: immunizations,
+        today: today,
+        categories: const {ChildScheduleCategory.vitaminA, ChildScheduleCategory.deworming},
+      );
+
+  /// Every active row, used by the record-dose dialog.
+  ChildVaccineCard allDosesCard(DateTime today) => ChildVaccineCard.build(
+        child: child,
+        schedule: schedule,
+        records: immunizations,
+        today: today,
+        categories: ChildScheduleCategory.values.toSet(),
+      );
+
   List<GrowthMeasurement> get activeMeasurements =>
       measurements.where((m) => !m.isVoided).toList();
 }
@@ -286,4 +405,13 @@ class ChildHealthException implements Exception {
 
   @override
   String toString() => message;
+}
+
+@immutable
+class OpenChildVisit {
+  const OpenChildVisit({required this.id, required this.date, this.reason});
+
+  final String id;
+  final DateTime date;
+  final String? reason;
 }

@@ -79,3 +79,35 @@ once DawaMom has deployed its receiver. Secrets: `DAWA_CLINICIAN_SYNC_SECRET`
 Note: the outbox claim waits for earlier events of the same child to complete.
 A permanently failed child event therefore holds later events for that child
 until it is resolved, the same behaviour as appointment callbacks.
+
+## Phase 2
+
+Migration `202611300002_add_child_supplements.sql` adds the schedule `category`
+column and seeds the vitamin A and deworming rounds (identical to DawaMom
+`202611300004`). **Verify them against Zambia Child Health Week guidance.** They
+appear in a "Vitamin A and deworming" card on the Immunisation tab and record
+through the existing RPCs and sync events.
+
+**Visits booked in DawaMom:** a mother can book a child health visit, which
+arrives as an existing appointment with `appointment_type = 'child_immunization'`
+and the doses in the reason. After recording a dose, the clinician is offered
+**Mark the visit attended** for an open child visit dated today or earlier. That
+uses `update_dawa_mom_appointment_status`, which syncs the completed status to
+DawaMom. Visits still open after their date count as missed in the report.
+
+**Child health report:** opened from the "Child health report" button on the
+Patients page, at `/childHealthReport`. You choose a period (this month, last
+month, last 3 months) and a scope (all records, or records entered at your
+clinic). The report is computed in the app by `ChildHealthReport.build`
+(unit-tested) and stores nothing. It shows:
+
+- doses given by vaccine and dose (voided entries excluded)
+- fully immunised under 1 (12–23 months) and under 2 (24–35 months), against active vaccine rows only
+- the Penta 1 → 3 dropout
+- zero-dose children (older than 10 weeks with no Penta 1)
+- vitamin A coverage in the last 6 months
+- growth flags, MUAC zones and low birth weight, from each child's latest measurement
+- children to follow up: overdue doses or a missed visit, with the mother's name and phone
+
+**Copy CSV** puts the whole report on the clipboard, ready to paste into a
+spreadsheet.

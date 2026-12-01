@@ -4,7 +4,16 @@ import 'child_records.dart';
 
 // Shared rules: keep identical to DawaMom lib/features/child_health/domain/child_vaccine_card.dart.
 
-enum VaccineDoseStatus { given, overdue, dueToday, upcoming }
+enum VaccineDoseStatus {
+  given,
+  overdue,
+  dueToday,
+  upcoming,
+
+  /// Supplements only: a round that was not given before the next round of
+  /// the same product became due. It is history, not something to chase.
+  missed,
+}
 
 /// Clinical timing rules for the vaccine card. These values are deliberately
 /// central so the clinical lead's answers change one place.
@@ -41,6 +50,9 @@ class VaccineAgeGroup {
   final List<VaccineDoseView> doses;
 
   bool get allGiven => doses.every((dose) => dose.status == VaccineDoseStatus.given);
+
+  bool get isPast => doses.every((dose) =>
+      dose.status == VaccineDoseStatus.given || dose.status == VaccineDoseStatus.missed);
 }
 
 /// A read-only view of one child's card, derived from the active schedule and
@@ -54,6 +66,7 @@ class ChildVaccineCard {
     required List<VaccineScheduleEntry> schedule,
     required List<ImmunizationRecord> records,
     required DateTime today,
+    Set<ChildScheduleCategory> categories = const {ChildScheduleCategory.vaccine},
   }) {
     final day = DateTime(today.year, today.month, today.day);
     final given = <String, ImmunizationRecord>{};
@@ -64,13 +77,14 @@ class ChildVaccineCard {
         given[record.key] = record;
       }
     }
-    final ordered = [...schedule]..sort((a, b) {
+    final ordered = schedule.where((e) => categories.contains(e.category)).toList()
+      ..sort((a, b) {
         final age = a.ageInDays.compareTo(b.ageInDays);
         return age != 0 ? age : a.displayOrder.compareTo(b.displayOrder);
       });
     final doses = [
       for (final entry in ordered)
-        _view(entry, child.dateOfBirth, given[entry.key], day),
+        _view(entry, child.dateOfBirth, given[entry.key], day, ordered),
     ];
     return ChildVaccineCard._(List.unmodifiable(doses));
   }
@@ -82,11 +96,19 @@ class ChildVaccineCard {
     DateTime dob,
     ImmunizationRecord? record,
     DateTime today,
+    List<VaccineScheduleEntry> all,
   ) {
     final due = DateTime(dob.year, dob.month, dob.day + entry.ageInDays);
     final VaccineDoseStatus status;
+    final nextRoundDue = entry.isSupplement &&
+        all.any((other) =>
+            other.vaccineCode == entry.vaccineCode &&
+            other.doseNumber > entry.doseNumber &&
+            !today.isBefore(DateTime(dob.year, dob.month, dob.day + other.ageInDays)));
     if (record != null) {
       status = VaccineDoseStatus.given;
+    } else if (nextRoundDue) {
+      status = VaccineDoseStatus.missed;
     } else if (today.isAfter(due.add(
       const Duration(days: ChildVaccineRules.overdueGraceDays),
     ))) {
@@ -106,9 +128,12 @@ class ChildVaccineCard {
 
   bool get isEmpty => doses.isEmpty;
 
-  /// Every active dose has been given. Growth tracking continues afterwards.
+  /// Every active dose has been given (missed supplement rounds are history).
+  /// Growth tracking continues afterwards.
   bool get isComplete =>
-      doses.isNotEmpty && doses.every((d) => d.status == VaccineDoseStatus.given);
+      doses.isNotEmpty &&
+      doses.every((d) =>
+          d.status == VaccineDoseStatus.given || d.status == VaccineDoseStatus.missed);
 
   List<VaccineDoseView> get overdue =>
       doses.where((d) => d.status == VaccineDoseStatus.overdue).toList();
@@ -122,7 +147,10 @@ class ChildVaccineCard {
   /// The earliest dose that still needs to be given (overdue first).
   VaccineDoseView? get next {
     for (final dose in doses) {
-      if (dose.status != VaccineDoseStatus.given) return dose;
+      if (dose.status != VaccineDoseStatus.given &&
+          dose.status != VaccineDoseStatus.missed) {
+        return dose;
+      }
     }
     return null;
   }
@@ -133,7 +161,9 @@ class ChildVaccineCard {
     if (first == null) return const [];
     return doses
         .where((d) =>
-            d.status != VaccineDoseStatus.given && d.dueDate == first.dueDate)
+            d.status != VaccineDoseStatus.given &&
+            d.status != VaccineDoseStatus.missed &&
+            d.dueDate == first.dueDate)
         .toList();
   }
 

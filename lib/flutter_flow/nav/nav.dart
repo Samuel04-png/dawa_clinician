@@ -220,6 +220,12 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           ),
         ),
         FFRoute(
+          name: ChildHealthReportWidget.routeName,
+          path: ChildHealthReportWidget.routePath,
+          requireAuth: true,
+          builder: (context, params) => const ChildHealthReportWidget(),
+        ),
+        FFRoute(
           name: ChildHealthWidget.routeName,
           path: ChildHealthWidget.routePath,
           requireAuth: true,
