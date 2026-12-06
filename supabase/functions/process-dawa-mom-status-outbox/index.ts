@@ -14,9 +14,10 @@ type OutboxJob = {
 /** Retryable forever: a missing optional endpoint is configuration, not data. */
 const CHILD_HEALTH_ENDPOINT_NOT_CONFIGURED = 'CHILD_HEALTH_ENDPOINT_NOT_CONFIGURED';
 
-/** Postnatal child events go to their own Dawa Mom receiver. */
+/** Postnatal child and schedule events go to their own Dawa Mom receiver. */
 export function isChildHealthEvent(eventType: string | undefined): boolean {
   return eventType === 'child.upsert' ||
+    eventType === 'child_schedule.upsert' ||
     eventType?.startsWith('child_immunization.') === true ||
     eventType?.startsWith('child_growth.') === true;
 }

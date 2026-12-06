@@ -139,3 +139,30 @@ Every child has a `child_health_id` such as `DWC-7KQM-X3PA`. It is random and op
   - The lookup calls `find_child_by_health_id`, which is gated by `can_access_child_health()`, the same access rule as the child record.
   - Other QR codes are ignored.
   - iOS needs `NSCameraUsageDescription`, which is now in `Info.plist`.
+
+## Child schedule admin
+
+Admins open **Profile → Workspace administration → Child schedule** to switch
+vaccine, vitamin A and deworming doses on or off, and to change a dose's due
+age or "give by" age. Every save needs a reason (5–500 characters).
+
+- Server: `update_child_vaccine_schedule` (migration `202612060200`) checks
+  `current_clinician_is_admin()`, validates the ages (0–1826 days, an active
+  dose needs a due age, give-by on or after the due age), writes an
+  append-only row to `child_vaccine_schedule_changes` and queues a
+  `child_schedule.upsert` outbox event (aggregate `child_schedule`, id
+  `CODE:dose`). The reason and admin name stay in DawaClinician.
+- Only admins can read the change history. Nobody writes either table directly.
+- DawaMom applies the change with `apply_dawa_clinician_schedule_event`
+  (DawaMom migration `202612060200`), idempotent per event and ignoring older
+  changes, so mothers' cards and reminders follow.
+- Turning a dose off hides it from new cards and reminders. Doses already
+  recorded stay on each child's record.
+
+Deploy order: the admin-role fix (`202612060100`) first, then clinician
+`202612060200`, DawaMom `202612060200`, redeploy
+`receive-dawa-clinician-child-health` (DawaMom) and
+`process-dawa-mom-status-outbox` (clinician), then ship the clinician app.
+
+Tests: `supabase/tests/child_schedule_admin.sql`,
+`test/child_schedule_admin_test.dart`. Captures: `docs/qa/schedule-admin/`.

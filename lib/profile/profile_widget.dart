@@ -110,6 +110,14 @@ class _ProfileWidgetState extends State<ProfileWidget> {
                                                   onTap: () => context.pushNamed(
                                                       ClinicianServiceCatalogAdminWidget
                                                           .routeName)),
+                                              _row(
+                                                  icon: Icons.vaccines_outlined,
+                                                  label: 'Child schedule',
+                                                  description:
+                                                      'Switch vaccine and supplement doses on or off and set due ages.',
+                                                  onTap: () => context.pushNamed(
+                                                      ChildScheduleAdminWidget
+                                                          .routeName)),
                                             ]))
                                         : const SizedBox.shrink()),
                                 _panel('Help & legal', [
