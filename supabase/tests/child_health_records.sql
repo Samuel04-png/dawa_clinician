@@ -95,7 +95,7 @@ begin
   exception when invalid_parameter_value then null;
   end;
   begin
-    perform public.record_child_immunization(child, 'MALARIA', 1, current_date);
+    perform public.record_child_immunization(child, 'IPV', 2, current_date);
     raise exception 'An inactive schedule dose was accepted';
   exception when invalid_parameter_value then null;
   end;
