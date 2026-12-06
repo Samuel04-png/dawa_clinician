@@ -16,6 +16,12 @@ class _FakeRepository extends ChildHealthRepository {
   }
 }
 
+class _NoClinicRepository extends ChildHealthRepository {
+  @override
+  Future<ChildLookupResult?> findByHealthId(String childHealthId) async => throw const ChildHealthException(
+      'Your account is not linked to a clinic. Ask an admin to add you to one.');
+}
+
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
 
@@ -38,6 +44,17 @@ void main() {
     expect(find.text('Mwila Banda'), findsOneWidget);
   });
 
+  testWidgets('a clinician with no clinic is told why the record cannot open', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: ChildLookupWidget(repository: _NoClinicRepository(), wrapInShell: false)),
+    ));
+    await tester.enterText(find.byKey(const ValueKey('child-lookup-input')), 'DWC-7KQM-X3PA');
+    await tester.tap(find.byKey(const ValueKey('child-lookup-find')));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not open the record'), findsOneWidget);
+    expect(find.textContaining('not linked to a clinic'), findsOneWidget);
+  });
+
   testWidgets('an unknown ID explains it is not on accessible records', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: ChildLookupWidget(repository: _FakeRepository(), wrapInShell: false)),
@@ -45,6 +62,6 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('child-lookup-input')), 'DWC-AAAA-BBBB');
     await tester.tap(find.byKey(const ValueKey('child-lookup-find')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('No child with this ID'), findsOneWidget);
+    expect(find.textContaining('No child has this ID'), findsOneWidget);
   });
 }

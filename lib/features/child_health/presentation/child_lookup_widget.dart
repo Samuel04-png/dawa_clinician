@@ -30,6 +30,7 @@ class _ChildLookupWidgetState extends State<ChildLookupWidget> {
   final _input = TextEditingController();
   bool _searching = false;
   String? _message;
+  String _messageTitle = 'Not found';
   ChildLookupResult? _result;
 
   @override
@@ -59,14 +60,14 @@ class _ChildLookupWidgetState extends State<ChildLookupWidget> {
       setState(() {
         _searching = false;
         _result = result;
-        _message = result == null
-            ? 'No child with this ID is on records you can access.'
-            : null;
+        _messageTitle = 'Not found';
+        _message = result == null ? 'No child has this ID. Check it with the mother.' : null;
       });
     } on ChildHealthException catch (error) {
       if (!mounted) return;
       setState(() {
         _searching = false;
+        _messageTitle = 'Could not open the record';
         _message = error.message;
       });
     }
@@ -160,7 +161,7 @@ class _ChildLookupWidgetState extends State<ChildLookupWidget> {
                   const SizedBox(height: 16),
                   ClinicalInlineBanner(
                     tone: ClinicalBannerTone.warning,
-                    title: 'Not found',
+                    title: _messageTitle,
                     message: _message!,
                   ),
                 ],

@@ -15,6 +15,10 @@ values ('TEST_CHILD_DOCTOR', 'Synthetic Nurse', 'd1000000-0000-0000-0000-0000000
 insert into public.mother (id, name, source_project, source_mother_id)
 values ('TEST_CHILD_MOTHER', 'Synthetic Mother', 'dawa_mom', 'e2000000-0000-0000-0000-000000000001'),
        ('TEST_CLINIC_ONLY_MOTHER', 'Synthetic Clinic Mother', null, null);
+-- Per-clinic access (202612070001): both mothers are on this clinic's records.
+insert into public.mother_clinic_access (mother_id, clinic_id, reason)
+values ('TEST_CHILD_MOTHER', 'TEST_CHILD_CLINIC', 'registered'),
+       ('TEST_CLINIC_ONLY_MOTHER', 'TEST_CHILD_CLINIC', 'registered');
 
 create temporary table verify_ids(name text primary key, id uuid) on commit drop;
 grant all on verify_ids to authenticated;

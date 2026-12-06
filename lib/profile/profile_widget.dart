@@ -110,6 +110,14 @@ class _ProfileWidgetState extends State<ProfileWidget> {
                                                   onTap: () => context.pushNamed(
                                                       ClinicianServiceCatalogAdminWidget
                                                           .routeName)),
+                                              _row(
+                                                  icon: Icons.domain_outlined,
+                                                  label: 'Clinics and access',
+                                                  description:
+                                                      'Districts, district officers and clinicians not yet in a clinic.',
+                                                  onTap: () => context.pushNamed(
+                                                      ClinicAccessAdminWidget
+                                                          .routeName)),
                                             ]))
                                         : const SizedBox.shrink()),
                                 _panel('Help & legal', [

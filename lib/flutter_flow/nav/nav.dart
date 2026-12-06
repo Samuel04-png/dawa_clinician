@@ -226,6 +226,12 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           builder: (context, params) => const ChildLookupWidget(),
         ),
         FFRoute(
+          name: ClinicAccessAdminWidget.routeName,
+          path: ClinicAccessAdminWidget.routePath,
+          requireAuth: true,
+          builder: (context, params) => const ClinicAccessAdminWidget(),
+        ),
+        FFRoute(
           name: ChildHealthReportWidget.routeName,
           path: ChildHealthReportWidget.routePath,
           requireAuth: true,
