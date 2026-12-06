@@ -26,6 +26,33 @@ enum GrowthIndicator {
 
   /// Weight-for-height (WHZ from 24 months), 65 to 120 cm, standing.
   weightForHeight,
+
+  /// Head circumference-for-age (HCZ), by age in days, 0 to 1856 days.
+  headCircumferenceForAge,
+
+  /// BMI-for-age (BAZ), by age in days, 0 to 1856 days. WHO computes BMI
+  /// from recumbent length before 731 days and standing height after.
+  bmiForAge,
+}
+
+extension GrowthIndicatorInfo on GrowthIndicator {
+  /// Charted against length or height (cm) rather than age.
+  bool get byLength =>
+      this == GrowthIndicator.weightForLength || this == GrowthIndicator.weightForHeight;
+
+  /// Weight-based indicators use WHO's restricted application beyond ±3 SD.
+  bool get weightBased =>
+      this != GrowthIndicator.lengthHeightForAge &&
+      this != GrowthIndicator.headCircumferenceForAge;
+
+  String get unit => switch (this) {
+        GrowthIndicator.weightForAge ||
+        GrowthIndicator.weightForLength ||
+        GrowthIndicator.weightForHeight =>
+          'kg',
+        GrowthIndicator.bmiForAge => 'kg/m²',
+        _ => 'cm',
+      };
 }
 
 /// Thresholds used for flags and plain-language status. Kept as configuration.
@@ -35,6 +62,11 @@ abstract final class GrowthThresholds {
   static const severe = -3.0;
   static const muacRedBelowCm = 11.5;
   static const muacYellowBelowCm = 12.5;
+
+  /// WHO: above +2 SD weight-for-length/height or BMI-for-age is overweight,
+  /// above +3 SD obese.
+  static const above = 2.0;
+  static const severeAbove = 3.0;
 
   /// MUAC screening applies from 6 to 59 months.
   static const muacFromMonths = 6;
@@ -85,6 +117,8 @@ class WhoGrowthReference {
       'lhfa': GrowthIndicator.lengthHeightForAge,
       'wfl': GrowthIndicator.weightForLength,
       'wfh': GrowthIndicator.weightForHeight,
+      'hcfa': GrowthIndicator.headCircumferenceForAge,
+      'bfa': GrowthIndicator.bmiForAge,
     };
     final tables = <GrowthIndicator, Map<ChildSex, Map<int, LmsPoint>>>{};
     final raw = json['tables'] as Map<String, dynamic>;
@@ -108,9 +142,7 @@ class WhoGrowthReference {
   final Map<GrowthIndicator, Map<ChildSex, Map<int, LmsPoint>>> _tables;
   final String version;
 
-  static bool _byLength(GrowthIndicator indicator) =>
-      indicator == GrowthIndicator.weightForLength ||
-      indicator == GrowthIndicator.weightForHeight;
+  static bool _byLength(GrowthIndicator indicator) => indicator.byLength;
 
   /// Age tables are keyed by whole days, length tables by tenths of a cm.
   static int _key(GrowthIndicator indicator, double x) =>
@@ -148,7 +180,7 @@ class WhoGrowthReference {
     final point = lms(indicator, sex, x);
     if (point == null || value <= 0) return null;
     final z = point.zFor(value);
-    if (indicator == GrowthIndicator.lengthHeightForAge || z.abs() <= 3) return z;
+    if (!indicator.weightBased || z.abs() <= 3) return z;
     if (z > 3) {
       final sd3 = point.valueAt(3);
       final sd23 = sd3 - point.valueAt(2);
@@ -190,7 +222,7 @@ MuacZone? muacZone(double? muacCm, int ageMonths) {
   return MuacZone.green;
 }
 
-enum GrowthFlagKind { underweight, stunted, wasted }
+enum GrowthFlagKind { underweight, stunted, wasted, overweight, headSmall, headLarge }
 
 @immutable
 class GrowthFlag {
@@ -203,6 +235,11 @@ class GrowthFlag {
         GrowthFlagKind.underweight => severe ? 'Severely underweight' : 'Underweight',
         GrowthFlagKind.stunted => severe ? 'Severely stunted' : 'Stunted',
         GrowthFlagKind.wasted => severe ? 'Severely wasted' : 'Wasted',
+        GrowthFlagKind.overweight => severe ? 'Obese' : 'Overweight',
+        GrowthFlagKind.headSmall =>
+          severe ? 'Head circumference below −3 SD' : 'Head circumference below −2 SD',
+        GrowthFlagKind.headLarge =>
+          severe ? 'Head circumference above +3 SD' : 'Head circumference above +2 SD',
       };
 }
 
@@ -216,6 +253,9 @@ class GrowthAssessment {
     this.haz,
     this.whz,
     this.whzIndicator,
+    this.hcz,
+    this.baz,
+    this.bmi,
     this.adjustedLengthCm,
     this.muac,
   });
@@ -225,6 +265,13 @@ class GrowthAssessment {
   final double? haz;
   final double? whz;
   final GrowthIndicator? whzIndicator;
+
+  /// Head circumference-for-age.
+  final double? hcz;
+
+  /// BMI-for-age, and the BMI (kg/m²) it was computed from.
+  final double? baz;
+  final double? bmi;
 
   /// Length/height after the WHO ±0.7 cm lying/standing adjustment.
   final double? adjustedLengthCm;
@@ -237,7 +284,18 @@ class GrowthAssessment {
           GrowthFlag(GrowthFlagKind.stunted, severe: haz! < GrowthThresholds.severe),
         if (whz != null && whz! < GrowthThresholds.below)
           GrowthFlag(GrowthFlagKind.wasted, severe: whz! < GrowthThresholds.severe),
+        if (_overweightZ != null && _overweightZ! > GrowthThresholds.above)
+          GrowthFlag(GrowthFlagKind.overweight,
+              severe: _overweightZ! > GrowthThresholds.severeAbove),
+        if (hcz != null && hcz! < GrowthThresholds.below)
+          GrowthFlag(GrowthFlagKind.headSmall, severe: hcz! < GrowthThresholds.severe),
+        if (hcz != null && hcz! > GrowthThresholds.above)
+          GrowthFlag(GrowthFlagKind.headLarge, severe: hcz! > GrowthThresholds.severeAbove),
       ];
+
+  /// WHO uses weight-for-length/height for overweight; BMI-for-age when
+  /// weight-for-length/height is out of table range.
+  double? get _overweightZ => whz ?? baz;
 
   bool get withinReference => flags.isEmpty && muac != MuacZone.red && muac != MuacZone.yellow;
 
@@ -272,6 +330,10 @@ class GrowthAssessment {
     final whzIndicator =
         underTwo ? GrowthIndicator.weightForLength : GrowthIndicator.weightForHeight;
     final months = _completedMonths(dob, measurement.measuredOn);
+    final head = measurement.headCircumferenceCm;
+    final bmi = weight != null && length != null && length > 0
+        ? weight / ((length / 100) * (length / 100))
+        : null;
     return GrowthAssessment(
       ageDays: ageDays,
       waz: inRange && weight != null
@@ -285,6 +347,14 @@ class GrowthAssessment {
           ? reference.zScore(whzIndicator, child.sex, length, weight)
           : null,
       whzIndicator: length == null ? null : whzIndicator,
+      hcz: inRange && head != null
+          ? reference.zScore(
+              GrowthIndicator.headCircumferenceForAge, child.sex, ageDays.toDouble(), head)
+          : null,
+      baz: inRange && bmi != null
+          ? reference.zScore(GrowthIndicator.bmiForAge, child.sex, ageDays.toDouble(), bmi)
+          : null,
+      bmi: bmi,
       adjustedLengthCm: length,
       muac: muacZone(measurement.muacCm, months),
     );

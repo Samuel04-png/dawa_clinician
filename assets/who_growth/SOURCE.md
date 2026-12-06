@@ -10,6 +10,8 @@ Standards (2006) z-score **expanded tables**, converted without modification
 | `lhfa` | `lhfa-{boys,girls}-zscore-expanded-tables.xlsx` | age in days, 0–1856 (length to 730 days, height from 731) |
 | `wfl` | `wfl-{boys,girls}-zscore-expanded-table.xlsx` | length 45–110 cm (under 24 months, lying) |
 | `wfh` | `wfh-{boys,girls}-zscore-expanded-tables.xlsx` | height 65–120 cm (24–60 months, standing) |
+| `hcfa` | `hcfa-{boys,girls}-zscore-expanded-tables.xlsx` | age in days, 0–1856 (added 2026-12-06) |
+| `bfa` | `bfa-{boys,girls}-zscore-expanded-tables.xlsx` | age in days, 0–1856; length-based to 730 days, height-based from 731 (added 2026-12-06) |
 
 Source: https://www.who.int/tools/child-growth-standards/standards (files on
 `cdn.who.int/media/docs/default-source/child-growth/child-growth-standards/indicators/`).
@@ -21,4 +23,3 @@ stay identical in both apps.
 values (−3, −2, 0, +2, +3) for sampled rows; the unit tests check the z-score
 calculator reproduces them.
 
-BMI-for-age is not bundled in Phase 1.

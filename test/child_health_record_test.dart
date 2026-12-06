@@ -36,12 +36,14 @@ void main() {
   group('measurement validation', () {
     final dob = DateTime(2026, 1, 10);
     final now = DateTime(2026, 11, 30);
-    MeasurementDraft draft({DateTime? on, double? w, double? l, double? muac}) => MeasurementDraft(
+    MeasurementDraft draft({DateTime? on, double? w, double? l, double? muac, double? head}) =>
+        MeasurementDraft(
           measuredOn: on ?? DateTime(2026, 11, 1),
           position: MeasurementPosition.lying,
           weightKg: w,
           lengthHeightCm: l,
           muacCm: muac,
+          headCircumferenceCm: head,
         );
 
     test('accepts values inside the plausible ranges', () {
@@ -56,6 +58,9 @@ void main() {
       expect(draft(l: 125.1).validate(dateOfBirth: dob, now: now), contains('Length'));
       expect(draft(muac: 4.9).validate(dateOfBirth: dob, now: now), contains('MUAC'));
       expect(draft(muac: 25.1).validate(dateOfBirth: dob, now: now), contains('MUAC'));
+      expect(draft(head: 19.9).validate(dateOfBirth: dob, now: now), contains('Head'));
+      expect(draft(head: 60.1).validate(dateOfBirth: dob, now: now), contains('Head'));
+      expect(draft(head: 42).validate(dateOfBirth: dob, now: now), isNull);
       expect(draft().validate(dateOfBirth: dob, now: now), contains('at least one'));
       expect(draft(w: 5, on: DateTime(2026, 12, 1)).validate(dateOfBirth: dob, now: now),
           contains('future'));
@@ -102,6 +107,7 @@ void main() {
           weightKg: double.parse(wfa.valueAt(-2.4).toStringAsFixed(2)),
           lengthHeightCm: double.parse(lhfa.valueAt(-1).toStringAsFixed(1)),
           position: MeasurementPosition.lying, muacCm: 11.2,
+          headCircumferenceCm: 43.0,
         ),
         GrowthMeasurement(
           id: 'g0', childId: 'child-1', measuredOn: measuredOn,
@@ -135,6 +141,25 @@ void main() {
     expect(find.text('MUAC red zone'), findsOneWidget);
     expect(find.byKey(const ValueKey('child-growth-chart-weightForAge')), findsOneWidget);
     expect(find.byKey(const ValueKey('child-voided-entries')), findsOneWidget);
+    expect(find.text('HCZ'), findsOneWidget);
+    expect(find.text('BAZ'), findsOneWidget);
+
+    // Every chart opens; weight-for-length is charted by length.
+    for (final (label, key) in const [
+      ('Weight for length', 'child-growth-chart-weightForLength'),
+      ('Head', 'child-growth-chart-headCircumferenceForAge'),
+      ('BMI', 'child-growth-chart-bmiForAge'),
+      ('Length', 'child-growth-chart-lengthHeightForAge'),
+    ]) {
+      final segment = find.descendant(
+          of: find.byKey(const ValueKey('child-growth-chart-picker')),
+          matching: find.text(label));
+      await tester.ensureVisible(segment);
+      await tester.pumpAndSettle();
+      await tester.tap(segment);
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey(key)), findsOneWidget, reason: label);
+    }
     expect(tester.takeException(), isNull);
   });
 
