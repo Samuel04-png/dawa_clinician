@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '/application/create_mom/create_patient_modal_widget.dart';
+import '/features/referrals/presentation/referrals_widget.dart';
 import '/application/home/data/home_dashboard_repository.dart';
 import '/application/home/widgets/home_dashboard_content.dart';
 import '/application/patient_details/patient_details_widget.dart';
@@ -122,6 +123,15 @@ class _MomsWidgetState extends State<MomsWidget> {
             onOpenNavigation: openNavigation,
             deviceManager: widget.deviceManager,
             action: Wrap(spacing: 10, runSpacing: 10, children: [
+              OutlinedButton.icon(
+                  key: const ValueKey('patients-referrals'),
+                  onPressed: () => context.pushNamed(ReferralsWidget.routeName),
+                  icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                  label: const Text('Referrals'),
+                  style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)))),
               OutlinedButton.icon(
                   key: const ValueKey('patients-find-child'),
                   onPressed: () => context.pushNamed(ChildLookupWidget.routeName),

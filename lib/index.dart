@@ -38,3 +38,5 @@ export '/features/child_health/presentation/child_lookup_widget.dart'
     show ChildLookupWidget;
 export '/features/clinic_access/presentation/clinic_access_admin_widget.dart'
     show ClinicAccessAdminWidget;
+export '/features/referrals/presentation/referrals_widget.dart'
+    show ReferralsWidget;

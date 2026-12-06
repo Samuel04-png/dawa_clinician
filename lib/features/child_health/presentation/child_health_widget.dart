@@ -12,6 +12,8 @@ import '/features/child_health/domain/child_vaccine_card.dart';
 import '/features/child_health/domain/who_growth.dart';
 import '/features/child_health/presentation/child_health_dialogs.dart';
 import '/features/child_health/presentation/growth_chart.dart';
+import '/features/referrals/data/referral_repository.dart';
+import '/features/referrals/presentation/refer_child_sheet.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 
 /// A child's under-five record: immunisation card and growth against the WHO
@@ -23,10 +25,12 @@ class ChildHealthWidget extends StatefulWidget {
     this.repository,
     this.reference,
     this.wrapInShell = true,
+    this.referralRepository,
   });
 
   final String? childId;
   final ChildHealthRepository? repository;
+  final ReferralRepository? referralRepository;
 
   /// Injected in tests; otherwise loaded from the bundled WHO tables.
   final WhoGrowthReference? reference;
@@ -251,6 +255,19 @@ class _ChildHealthWidgetState extends State<ChildHealthWidget> {
     return widget.wrapInShell ? ClinicalNavigationShell(child: body) : body;
   }
 
+  Future<void> _refer(ChildHealthRecord record) async {
+    final clinic = await showReferChildSheet(
+      context,
+      childId: record.child.id,
+      childName: record.child.name,
+      repository: widget.referralRepository,
+    );
+    if (clinic == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('Referral sent to $clinic. Their staff can now open this record.'),
+    ));
+  }
+
   Widget _header(ChildHealthRecord record) {
     final heading = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       TextButton.icon(
@@ -269,6 +286,12 @@ class _ChildHealthWidgetState extends State<ChildHealthWidget> {
       ),
     ]);
     final actions = Wrap(spacing: 10, runSpacing: 10, children: [
+      OutlinedButton.icon(
+        key: const ValueKey('child-refer'),
+        onPressed: () => _refer(record),
+        icon: const Icon(Icons.send_outlined, size: 18),
+        label: const Text('Refer'),
+      ),
       OutlinedButton.icon(
         key: const ValueKey('child-record-measurement'),
         onPressed: () => _recordMeasurement(record),
