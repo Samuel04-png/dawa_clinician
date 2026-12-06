@@ -139,3 +139,31 @@ Every child has a `child_health_id` such as `DWC-7KQM-X3PA`. It is random and op
   - The lookup calls `find_child_by_health_id`, which is gated by `can_access_child_health()`, the same access rule as the child record.
   - Other QR codes are ignored.
   - iOS needs `NSCameraUsageDescription`, which is now in `Info.plist`.
+
+## Printable child health card (PDF)
+
+Branch `feature/child-health-card-pdf`. No database change.
+
+- `lib/features/child_health/presentation/child_health_card_pdf.dart` builds an
+  A4 card. The file is identical in both apps. It shows:
+  - name, sex, date of birth, and the Child Health ID with its QR code
+  - birth details
+  - the next visit, or "Catch up now" with the overdue date if a dose is late
+  - every vaccine dose, with the date given, where it was given and the batch
+  - vitamin A and deworming
+  - the 12 most recent measurements
+  It uses black text and one brand tint, so it prints and photocopies well.
+  There are no z-scores or flags on the card, and no HIV or other sensitive
+  programme data must ever be added to it.
+- DawaClinician: **Print card** on the child health record opens the system
+  print/save/share dialog (`printing`).
+- DawaMom: **Share health card** in the Baby tab actions opens the share
+  sheet with the PDF, so the mother can send or print it.
+- New packages: `pdf` and `printing` (DavBfr). These add `barcode`, `bidi`,
+  `qr`, `path_parsing` and `pdf_widget_wrapper` to the lockfile. No existing
+  package changed version.
+- The PDF text is English only for now. Translating the printed card is a
+  follow-up for when the translation review is done.
+- Sample (synthetic): DawaClinician `docs/qa/child-health-card/sample.pdf`
+  and `sample-page1.png`. To regenerate it, run
+  `DAWA_WRITE_CARD_SAMPLE=1 flutter test test/child_health_card_pdf_test.dart`.

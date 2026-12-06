@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:printing/printing.dart';
 
 import '/components/clinical_navigation_shell.dart';
 import '/components/clinical_tab_bar.dart';
@@ -10,6 +12,7 @@ import '/features/child_health/domain/child_age.dart';
 import '/features/child_health/domain/child_records.dart';
 import '/features/child_health/domain/child_vaccine_card.dart';
 import '/features/child_health/domain/who_growth.dart';
+import '/features/child_health/presentation/child_health_card_pdf.dart';
 import '/features/child_health/presentation/child_health_dialogs.dart';
 import '/features/child_health/presentation/growth_chart.dart';
 import '/flutter_flow/flutter_flow_util.dart';
@@ -113,6 +116,44 @@ class _ChildHealthWidgetState extends State<ChildHealthWidget> {
       if (mounted) _toast('Visit marked attended.');
     } on ChildHealthException catch (error) {
       if (mounted) _toast(error.message);
+    }
+  }
+
+  Future<void> _printCard(ChildHealthRecord record) async {
+    final today = DateTime.now();
+    final child = record.child;
+    try {
+      final bytes = await buildChildHealthCardPdf(
+        ChildHealthCardPdfData(
+          childName: child.name,
+          sex: child.sex,
+          dateOfBirth: child.dateOfBirth,
+          childHealthId: child.childHealthId,
+          birthWeightKg: child.birthWeightKg,
+          birthLengthCm: child.birthLengthCm,
+          placeOfBirth: child.placeOfBirth,
+          card: record.allDosesCard(today),
+          measurements: [
+            for (final m in record.activeMeasurements)
+              (on: m.measuredOn, weightKg: m.weightKg, lengthCm: m.lengthHeightCm, muacCm: m.muacCm),
+          ],
+          generatedOn: today,
+          generatedFrom: 'DawaClinician',
+        ),
+        ChildHealthCardFonts(
+          regular: await rootBundle.load('assets/fonts/Poppins-Regular.ttf'),
+          bold: await rootBundle.load('assets/fonts/Poppins-SemiBold.ttf'),
+        ),
+      );
+      await Printing.layoutPdf(
+        name: 'Child health card - ${child.name}.pdf',
+        onLayout: (_) async => bytes,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('The card could not be prepared. Check the printer or try again.'),
+      ));
     }
   }
 
@@ -269,6 +310,12 @@ class _ChildHealthWidgetState extends State<ChildHealthWidget> {
       ),
     ]);
     final actions = Wrap(spacing: 10, runSpacing: 10, children: [
+      OutlinedButton.icon(
+        key: const ValueKey('child-print-card'),
+        onPressed: () => _printCard(record),
+        icon: const Icon(Icons.print_outlined, size: 18),
+        label: const Text('Print card'),
+      ),
       OutlinedButton.icon(
         key: const ValueKey('child-record-measurement'),
         onPressed: () => _recordMeasurement(record),
