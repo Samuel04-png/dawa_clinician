@@ -128,6 +128,7 @@ void main() {
     // OPV 0 was never given: overdue. BCG is given.
     expect(find.byKey(const ValueKey('record-OPV#0')), findsOneWidget);
     expect(find.text('Given'), findsOneWidget);
+    expect(find.byKey(const ValueKey('child-print-card')), findsOneWidget);
 
     await tester.tap(find.text('Growth'));
     await tester.pumpAndSettle();
