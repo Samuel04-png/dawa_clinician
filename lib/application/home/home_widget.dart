@@ -14,6 +14,9 @@ import '/components/workspace_shell.dart';
 import '/services/edge_device/edge_device_manager.dart';
 import 'data/home_dashboard_repository.dart';
 import 'home_dashboard_header.dart';
+import '/features/child_health/data/child_health_repository.dart';
+import '/features/child_health/domain/who_growth.dart';
+import 'widgets/home_child_worklist.dart';
 import 'widgets/home_dashboard_content.dart';
 import 'widgets/home_examination_selector.dart';
 export 'home_model.dart';
@@ -24,8 +27,16 @@ class HomeWidget extends StatefulWidget {
       this.firstEncounter,
       this.repository,
       this.deviceManager,
-      this.now});
+      this.now,
+      this.showChildWorklist = true,
+      this.childHealthRepository,
+      this.growthReference});
   final DocumentReference? firstEncounter;
+
+  /// The child follow-up list; off in tests that only cover the dashboard.
+  final bool showChildWorklist;
+  final ChildHealthRepository? childHealthRepository;
+  final WhoGrowthReference? growthReference;
   final HomeDashboardRepository? repository;
   final EdgeDeviceManager? deviceManager;
   final DateTime Function()? now;
@@ -173,7 +184,25 @@ class _HomeWidgetState extends State<HomeWidget> {
         onAppointment: _openAppointment,
         onRetryPatients: _loadPatients,
         onRetrySchedule: _loadSchedule,
-        onCompletion: _showCompletion);
+        onCompletion: _showCompletion,
+        childWorklist: widget.showChildWorklist
+            ? HomeChildWorklist(
+                key: _worklistKey,
+                repository: widget.childHealthRepository,
+                reference: widget.growthReference,
+                today: localNow,
+                onOpenChild: _openChild,
+                onReport: () =>
+                    context.pushNamed(ChildHealthReportWidget.routeName))
+            : null);
+  }
+
+  final _worklistKey = GlobalKey<HomeChildWorklistState>();
+
+  Future<void> _openChild(String childId) async {
+    await context.pushNamed(ChildHealthWidget.routeName,
+        queryParameters: {'childId': childId});
+    if (mounted) _worklistKey.currentState?.reload();
   }
 
   Future<void> _newPatient() async {

@@ -167,6 +167,7 @@ void main() {
           name: 'Home',
           path: '/home',
           builder: (_, state) => HomeWidget(
+              showChildWorklist: false,
               repository: home,
               deviceManager: manager,
               now: () => DateTime(2026, 11, 12, 9))),

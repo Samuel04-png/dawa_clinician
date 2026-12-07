@@ -37,8 +37,12 @@ class HomeDashboardContent extends StatelessWidget {
       required this.onAppointment,
       required this.onRetryPatients,
       required this.onRetrySchedule,
-      required this.onCompletion});
+      required this.onCompletion,
+      this.childWorklist});
   final DateTime? now;
+
+  /// Children the clinic should follow up this week, shown under the actions.
+  final Widget? childWorklist;
   final AsyncSnapshot<List<DashboardPatient>> patients;
   final AsyncSnapshot<List<DashboardAppointment>> schedule;
   final VoidCallback onCalendar,
@@ -66,6 +70,10 @@ class HomeDashboardContent extends StatelessWidget {
           const SizedBox(height: 24),
           actions,
           const SizedBox(height: 24),
+          if (childWorklist != null) ...[
+            childWorklist!,
+            const SizedBox(height: 24),
+          ],
           if (wide)
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(flex: 5, child: work),
