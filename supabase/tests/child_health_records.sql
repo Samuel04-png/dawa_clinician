@@ -128,6 +128,13 @@ begin
     raise exception 'MUAC below 5 cm was accepted';
   exception when invalid_parameter_value then null;
   end;
+  -- Head circumference alone is a valid measurement (202612060001).
+  perform public.record_child_growth_measurement(child, current_date - 2, null, null, null, null, null, 37.5);
+  begin
+    perform public.record_child_growth_measurement(child, current_date, null, null, null, null, null, 75);
+    raise exception 'Head circumference above 60 cm was accepted';
+  exception when invalid_parameter_value then null;
+  end;
 
   begin
     perform public.void_child_health_record('growth', measurement, 'typo');
@@ -174,9 +181,14 @@ declare
 begin
   if (select array_agg(event_type order by event_type) from public.integration_outbox
       where aggregate_type = 'child' and aggregate_id = child::text)
-     is distinct from array['child_growth.upsert', 'child_growth.voided',
+     is distinct from array['child_growth.upsert', 'child_growth.upsert', 'child_growth.voided',
                             'child_immunization.upsert', 'child_immunization.upsert'] then
-    raise exception 'Expected two doses, one measurement and one void event';
+    raise exception 'Expected two doses, two measurements and one void event';
+  end if;
+  if not exists (select 1 from public.integration_outbox
+                 where aggregate_id = child::text and event_type = 'child_growth.upsert'
+                   and (payload ->> 'head_circumference_cm')::numeric = 37.5) then
+    raise exception 'Growth event lost the head circumference';
   end if;
   if exists (select 1 from public.integration_outbox where aggregate_id = clinic_child::text) then
     raise exception 'A clinic-only patient''s child was queued for Dawa Mom';

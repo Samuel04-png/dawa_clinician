@@ -693,16 +693,18 @@ class _GrowthTab extends StatelessWidget {
         m.id: GrowthAssessment.of(child: child, measurement: m, reference: reference),
     };
     final latest = active.isEmpty ? null : active.last;
-    final points = <(double, double)>[
-      for (final m in active)
-        if ((chart == GrowthIndicator.weightForAge ? m.weightKg : assessments[m.id]!.adjustedLengthCm) != null)
-          (
-            assessments[m.id]!.ageDays.toDouble(),
-            chart == GrowthIndicator.weightForAge
-                ? m.weightKg!
-                : assessments[m.id]!.adjustedLengthCm!,
-          ),
-    ];
+    // Weight-for-length under 24 months, weight-for-height from 24 months,
+    // following the latest measurement (or the child's age today).
+    final shown = chart.byLength
+        ? (latest == null ? null : assessments[latest.id]!.whzIndicator) ??
+            (DateTime.now().difference(child.dateOfBirth).inDays <
+                    GrowthThresholds.lengthToHeightAgeDays
+                ? GrowthIndicator.weightForLength
+                : GrowthIndicator.weightForHeight)
+        : chart;
+    final points = [
+      for (final m in active) growthChartPoint(shown, m, assessments[m.id]!),
+    ].whereType<(double, double)>().toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -712,41 +714,60 @@ class _GrowthTab extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: 12,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text('Growth chart', style: DawaTextStyles.cardTitle),
-                  SegmentedButton<GrowthIndicator>(
-                    style: childSegmentStyle,
-                    segments: const [
-                      ButtonSegment(value: GrowthIndicator.weightForAge, label: Text('Weight-for-age')),
-                      ButtonSegment(
-                          value: GrowthIndicator.lengthHeightForAge,
-                          label: Text('Length/height-for-age')),
-                    ],
-                    selected: {chart},
-                    onSelectionChanged: (value) => onChart(value.first),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
+              Text(growthChartTitle(shown), style: DawaTextStyles.cardTitle),
+              const SizedBox(height: 2),
               Text(
                 'WHO Child Growth Standards · ${child.sex == ChildSex.female ? 'girls' : 'boys'} · shaded band −2 to +2 SD',
                 style: DawaTextStyles.secondary.copyWith(fontSize: 12),
               ),
               const SizedBox(height: 12),
+              // Chips wrap on small phones so every chart stays visible.
+              Wrap(
+                key: const ValueKey('child-growth-chart-picker'),
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (indicator, label) in const [
+                    (GrowthIndicator.weightForAge, 'Weight'),
+                    (GrowthIndicator.lengthHeightForAge, 'Length'),
+                    (GrowthIndicator.weightForLength, 'Weight for length'),
+                    (GrowthIndicator.headCircumferenceForAge, 'Head'),
+                    (GrowthIndicator.bmiForAge, 'BMI'),
+                  ])
+                    _ChartChip(
+                      label: label,
+                      selected: (chart.byLength ? GrowthIndicator.weightForLength : chart) ==
+                          indicator,
+                      onTap: () => onChart(indicator),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (points.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    switch (shown) {
+                      GrowthIndicator.headCircumferenceForAge =>
+                        'No head circumference recorded yet. Add it with the next measurement.',
+                      GrowthIndicator.bmiForAge ||
+                      GrowthIndicator.weightForLength ||
+                      GrowthIndicator.weightForHeight =>
+                        'Needs weight and length or height measured on the same day.',
+                      _ => 'Nothing recorded for this chart yet.',
+                    },
+                    style: DawaTextStyles.secondary,
+                  ),
+                ),
               GrowthChart(
-                key: ValueKey('child-growth-chart-${chart.name}'),
+                key: ValueKey('child-growth-chart-${shown.name}'),
                 reference: reference,
                 sex: child.sex,
-                indicator: chart,
+                indicator: shown,
                 points: points,
                 palette: _chartPalette,
                 semanticLabel:
-                    '${chart == GrowthIndicator.weightForAge ? 'Weight' : 'Length or height'} for age chart with ${points.length} measurements.',
+                    '${growthChartTitle(shown)} chart with ${points.length} measurements.',
               ),
               const SizedBox(height: 8),
               GrowthChartLegend(
@@ -792,6 +813,34 @@ class _GrowthTab extends StatelessWidget {
   }
 }
 
+class _ChartChip extends StatelessWidget {
+  const _ChartChip({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        showCheckmark: false,
+        onSelected: (_) => onTap(),
+        selectedColor: DawaTokens.brandPrimaryPale,
+        backgroundColor: DawaTokens.surface,
+        side: BorderSide(
+          color: selected ? DawaTokens.brandPrimary : DawaTokens.borderStrong,
+          width: selected ? 1.5 : 1,
+        ),
+        labelStyle: DawaTextStyles.body.copyWith(
+          fontSize: 14,
+          color: selected ? DawaTokens.brandPrimary : DawaTokens.textSecondary,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        ),
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+      );
+}
+
 String _z(double? z) => z == null ? '—' : (z >= 0 ? '+' : '−') + z.abs().toStringAsFixed(1);
 
 class _LatestAssessment extends StatelessWidget {
@@ -827,6 +876,12 @@ class _LatestAssessment extends StatelessWidget {
                 assessment.whzIndicator == GrowthIndicator.weightForHeight
                     ? 'weight-for-height'
                     : 'weight-for-length'),
+            if (assessment.baz != null)
+              _metric('BAZ', _z(assessment.baz),
+                  'BMI-for-age · BMI ${assessment.bmi!.toStringAsFixed(1)}'),
+            if (measurement.headCircumferenceCm != null)
+              _metric('HCZ', _z(assessment.hcz),
+                  'head ${measurement.headCircumferenceCm!.toStringAsFixed(1)} cm'),
             if (measurement.muacCm != null)
               _metric('MUAC', '${measurement.muacCm!.toStringAsFixed(1)} cm', 'mid-upper arm'),
           ]),
@@ -845,17 +900,28 @@ class _LatestAssessment extends StatelessWidget {
                 icon: Icons.check_rounded,
               ),
           ]),
-          if (!assessment.withinReference) ...[
+          for (final note in _guidance(flags, muac)) ...[
             const SizedBox(height: 10),
-            Text(
-              'Below −2 SD: nutritional assessment recommended. Below −3 SD or MUAC red: '
-              'urgent assessment under approved IMAM guidance.',
-              style: DawaTextStyles.secondary,
-            ),
+            Text(note, style: DawaTextStyles.secondary),
           ],
         ],
       ),
     );
+  }
+
+  static List<String> _guidance(List<GrowthFlag> flags, MuacZone? muac) {
+    bool has(Set<GrowthFlagKind> kinds) => flags.any((f) => kinds.contains(f.kind));
+    return [
+      if (has(const {GrowthFlagKind.underweight, GrowthFlagKind.stunted, GrowthFlagKind.wasted}) ||
+          muac == MuacZone.red ||
+          muac == MuacZone.yellow)
+        'Below −2 SD: nutritional assessment recommended. Below −3 SD or MUAC red: '
+            'urgent assessment under approved IMAM guidance.',
+      if (has(const {GrowthFlagKind.overweight}))
+        'Above +2 SD weight-for-length/height: review feeding and the growth trend.',
+      if (has(const {GrowthFlagKind.headSmall, GrowthFlagKind.headLarge}))
+        'Head circumference outside ±2 SD: re-measure, then assess or refer under local guidance.',
+    ];
   }
 
   Widget _metric(String label, String value, String hint) => Column(
@@ -887,6 +953,8 @@ class _MeasurementRow extends StatelessWidget {
       if (measurement.lengthHeightCm != null)
         '${measurement.lengthHeightCm!.toStringAsFixed(1)} cm '
             '${measurement.position == MeasurementPosition.standing ? 'standing' : 'lying'}',
+      if (measurement.headCircumferenceCm != null)
+        'head ${measurement.headCircumferenceCm!.toStringAsFixed(1)} cm',
       if (measurement.muacCm != null) 'MUAC ${measurement.muacCm!.toStringAsFixed(1)} cm',
     ].join(' · ');
     return Padding(
@@ -899,6 +967,7 @@ class _MeasurementRow extends StatelessWidget {
             Text(values, style: DawaTextStyles.secondary),
             Text(
               'WAZ ${_z(assessment.waz)} · HAZ ${_z(assessment.haz)} · WHZ ${_z(assessment.whz)}'
+              '${assessment.hcz == null ? '' : ' · HCZ ${_z(assessment.hcz)}'}'
               '${measurement.recordedByName == null ? '' : ' · ${measurement.recordedByName}'}',
               style: DawaTextStyles.secondary.copyWith(fontSize: 12),
             ),

@@ -473,6 +473,7 @@ class _RecordMeasurementDialogState extends State<_RecordMeasurementDialog> {
   final _weight = TextEditingController();
   final _length = TextEditingController();
   final _muac = TextEditingController();
+  final _head = TextEditingController();
   late DateTime _date = DateTime.now();
   late MeasurementPosition _position =
       MeasurementDraft.defaultPosition(widget.child.dateOfBirth, DateTime.now());
@@ -485,6 +486,7 @@ class _RecordMeasurementDialogState extends State<_RecordMeasurementDialog> {
     _weight.dispose();
     _length.dispose();
     _muac.dispose();
+    _head.dispose();
     super.dispose();
   }
 
@@ -493,6 +495,7 @@ class _RecordMeasurementDialogState extends State<_RecordMeasurementDialog> {
       (_weight, 'Weight'),
       (_length, 'Length or height'),
       (_muac, 'MUAC'),
+      (_head, 'Head circumference'),
     ]) {
       if (controller.text.trim().isNotEmpty && _parse(controller.text) == null) {
         return setState(() => _error = '$label must be a number.');
@@ -504,6 +507,7 @@ class _RecordMeasurementDialogState extends State<_RecordMeasurementDialog> {
       weightKg: _parse(_weight.text),
       lengthHeightCm: _parse(_length.text),
       muacCm: _parse(_muac.text),
+      headCircumferenceCm: _parse(_head.text),
     );
     final problem = draft.validate(dateOfBirth: widget.child.dateOfBirth, now: DateTime.now());
     if (problem != null) return setState(() => _error = problem);
@@ -525,7 +529,7 @@ class _RecordMeasurementDialogState extends State<_RecordMeasurementDialog> {
   @override
   Widget build(BuildContext context) => _FormDialog(
         title: 'Record measurement',
-        subtitle: '${widget.child.name} · enter any of weight, length/height and MUAC.',
+        subtitle: '${widget.child.name} · enter any of weight, length/height, head circumference and MUAC.',
         error: _error,
         saving: _saving,
         saveLabel: 'Record measurement',
@@ -576,6 +580,15 @@ class _RecordMeasurementDialogState extends State<_RecordMeasurementDialog> {
               _position = value.first;
               _positionTouched = true;
             }),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            key: const ValueKey('record-growth-head'),
+            controller: _head,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: _decimalOnly,
+            decoration: _numberDecoration('Head circumference', 'cm',
+                helper: 'Optional, 20 to 60 cm around the widest part'),
           ),
           const SizedBox(height: 14),
           TextField(

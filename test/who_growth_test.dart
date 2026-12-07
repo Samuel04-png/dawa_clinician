@@ -21,6 +21,8 @@ void main() {
     'lhfa': GrowthIndicator.lengthHeightForAge,
     'wfl': GrowthIndicator.weightForLength,
     'wfh': GrowthIndicator.weightForHeight,
+    'hcfa': GrowthIndicator.headCircumferenceForAge,
+    'bfa': GrowthIndicator.bmiForAge,
   };
 
   test('bundles the full WHO tables for both sexes', () {
@@ -29,11 +31,14 @@ void main() {
       expect(reference.range(GrowthIndicator.lengthHeightForAge, sex), (0.0, 1856.0));
       expect(reference.range(GrowthIndicator.weightForLength, sex), (45.0, 110.0));
       expect(reference.range(GrowthIndicator.weightForHeight, sex), (65.0, 120.0));
+      expect(reference.range(GrowthIndicator.headCircumferenceForAge, sex), (0.0, 1856.0));
+      expect(reference.range(GrowthIndicator.bmiForAge, sex), (0.0, 1856.0));
     }
   });
 
-  test('reproduces WHO published SD values (WAZ, HAZ, WFL, WFH)', () {
-    expect(vectors.length, greaterThan(100));
+  test('reproduces WHO published SD values (WAZ, HAZ, WFL, WFH, HCZ, BAZ)', () {
+    expect(vectors.length, greaterThan(250));
+    expect(vectors.map((v) => (v as Map)['indicator']).toSet(), indicators.keys.toSet());
     for (final raw in vectors) {
       final v = raw as Map<String, dynamic>;
       final indicator = indicators[v['indicator']]!;
@@ -65,6 +70,28 @@ void main() {
         .lms(GrowthIndicator.lengthHeightForAge, ChildSex.female, 365)!
         .m;
     expect(median, closeTo(74.0, 0.2));
+    // Boys, day 0: head circumference median 34.4618 cm, −2 SD 31.921 cm.
+    expect(
+        reference.zScore(GrowthIndicator.headCircumferenceForAge, ChildSex.male, 0, 34.4618),
+        closeTo(0, 1e-6));
+    expect(
+        reference.zScore(GrowthIndicator.headCircumferenceForAge, ChildSex.male, 0, 31.921),
+        closeTo(-2, 0.01));
+  });
+
+  test('head circumference is not weight-based; BMI-for-age is', () {
+    expect(GrowthIndicator.headCircumferenceForAge.weightBased, isFalse);
+    expect(GrowthIndicator.lengthHeightForAge.weightBased, isFalse);
+    expect(GrowthIndicator.bmiForAge.weightBased, isTrue);
+    expect(GrowthIndicator.weightForLength.byLength, isTrue);
+    expect(GrowthIndicator.bmiForAge.byLength, isFalse);
+    expect(GrowthIndicator.bmiForAge.unit, 'kg/m²');
+    // Beyond +3 SD, BMI-for-age uses the restricted application.
+    final point = reference.lms(GrowthIndicator.bmiForAge, ChildSex.female, 400)!;
+    final sd3 = point.valueAt(3);
+    final value = sd3 + (sd3 - point.valueAt(2));
+    expect(reference.zScore(GrowthIndicator.bmiForAge, ChildSex.female, 400, value),
+        closeTo(4, 1e-9));
   });
 
   test('weight z-scores beyond ±3 SD use WHO restricted application', () {
@@ -85,7 +112,11 @@ void main() {
           dateOfBirth: dob,
         );
     GrowthMeasurement m(DateTime on,
-            {double? weight, double? length, MeasurementPosition? position, double? muac}) =>
+            {double? weight,
+            double? length,
+            MeasurementPosition? position,
+            double? muac,
+            double? head}) =>
         GrowthMeasurement(
           id: 'g',
           childId: 'c',
@@ -94,6 +125,7 @@ void main() {
           lengthHeightCm: length,
           position: position,
           muacCm: muac,
+          headCircumferenceCm: head,
         );
 
     test('WHZ uses weight-for-length under 24 months and weight-for-height after', () {
@@ -176,6 +208,68 @@ void main() {
         reference: reference,
       );
       expect(assessment.flags.map((f) => f.label), contains('Wasted'));
+    });
+
+    test('head circumference gives HCZ and flags outside ±2 SD for health workers only', () {
+      final dob = DateTime(2026, 1, 1);
+      final day = DateTime(2026, 4, 1);
+      final ageDays = day.difference(dob).inDays.toDouble();
+      final hc = reference.lms(GrowthIndicator.headCircumferenceForAge, ChildSex.female, ageDays)!;
+      final wfa = reference.lms(GrowthIndicator.weightForAge, ChildSex.female, ageDays)!;
+      final small = GrowthAssessment.of(
+        child: child(dob, ChildSex.female),
+        measurement: m(day, weight: wfa.m, head: hc.valueAt(-2.4)),
+        reference: reference,
+      );
+      expect(small.hcz, closeTo(-2.4, 1e-6));
+      expect(small.flags.map((f) => f.label), ['Head circumference below −2 SD']);
+      expect(small.withinReference, isFalse);
+      // The mother's calm status is about weight and length only.
+      expect(motherGrowthStatus(small), MotherGrowthStatus.growingWell);
+
+      final large = GrowthAssessment.of(
+        child: child(dob, ChildSex.female),
+        measurement: m(day, head: hc.valueAt(3.4)),
+        reference: reference,
+      );
+      expect(large.flags.single.label, 'Head circumference above +3 SD');
+      expect(large.flags.single.severe, isTrue);
+    });
+
+    test('BMI uses the adjusted length and gives BAZ', () {
+      final dob = DateTime(2025, 1, 1);
+      final day = DateTime(2025, 10, 1);
+      final assessment = GrowthAssessment.of(
+        child: child(dob, ChildSex.male),
+        measurement: m(day, weight: 9, length: 72, position: MeasurementPosition.standing),
+        reference: reference,
+      );
+      // Standing under 24 months adds 0.7 cm: 9 / 0.727² = 17.03.
+      expect(assessment.bmi, closeTo(9 / (0.727 * 0.727), 1e-9));
+      expect(
+          assessment.baz,
+          closeTo(
+              reference.zScore(GrowthIndicator.bmiForAge, ChildSex.male,
+                  assessment.ageDays.toDouble(), assessment.bmi!)!,
+              1e-9));
+      expect(GrowthAssessment.of(
+        child: child(dob, ChildSex.male),
+        measurement: m(day, weight: 9),
+        reference: reference,
+      ).baz, isNull);
+    });
+
+    test('WHZ above +2 flags overweight; above +3 obese', () {
+      final dob = DateTime(2025, 1, 1);
+      final point = reference.lms(GrowthIndicator.weightForLength, ChildSex.male, 75)!;
+      GrowthAssessment at(double z) => GrowthAssessment.of(
+            child: child(dob, ChildSex.male),
+            measurement: m(DateTime(2026, 1, 1), weight: point.valueAt(z), length: 75),
+            reference: reference,
+          );
+      expect(at(2.3).flags.map((f) => f.label), contains('Overweight'));
+      expect(at(3.3).flags.map((f) => f.label), contains('Obese'));
+      expect(at(1.5).flags.where((f) => f.kind == GrowthFlagKind.overweight), isEmpty);
     });
   });
 

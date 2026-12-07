@@ -203,6 +203,7 @@ class GrowthMeasurement {
     this.lengthHeightCm,
     this.position,
     this.muacCm,
+    this.headCircumferenceCm,
     this.facilityName,
     this.recordedByName,
     this.voided,
@@ -215,6 +216,7 @@ class GrowthMeasurement {
   final double? lengthHeightCm;
   final MeasurementPosition? position;
   final double? muacCm;
+  final double? headCircumferenceCm;
   final String? facilityName;
   final String? recordedByName;
   final VoidInfo? voided;
@@ -238,6 +240,7 @@ class GrowthMeasurement {
         _ => null,
       },
       muacCm: _double(row['muac_cm']),
+      headCircumferenceCm: _double(row['head_circumference_cm']),
       facilityName: _text(row['facility_name']),
       recordedByName: _text(row['recorded_by_name']),
       voided: VoidInfo.fromMap(row),

@@ -194,3 +194,41 @@ Branch `feature/child-health-card-pdf`. No database change.
 - Sample (synthetic): DawaClinician `docs/qa/child-health-card/sample.pdf`
   and `sample-page1.png`. To regenerate it, run
   `DAWA_WRITE_CARD_SAMPLE=1 flutter test test/child_health_card_pdf_test.dart`.
+
+## Extra growth charts (migration `202612060001_add_head_circumference.sql`, both projects)
+
+Branch `feature/growth-charts-extra`.
+
+- **WHO tables.** `assets/who_growth/who_growth_lms.json` now also holds head
+  circumference-for-age (`hcfa`) and BMI-for-age (`bfa`), 0 to 1856 days, from
+  WHO's z-score expanded tables (downloaded 2026-12-06; checksums in the JSON).
+  `test/fixtures/who_growth_reference_vectors.json` gained WHO's published SD
+  values for both, and the unit tests reproduce them. The JSON and the test are
+  identical in both apps.
+- **Z-scores.** HCZ uses the plain LMS formula (not weight-based). BAZ uses
+  WHO's restricted application beyond ±3 SD, like the other weight-based
+  indicators. BMI is weight / (length or height in m)² after the ±0.7 cm
+  lying/standing adjustment, so it matches WHO's length-based (under 24 months)
+  and height-based (from 24 months) tables.
+- **Flags (clinician only).** Overweight above +2 SD and obese above +3 SD
+  (weight-for-length/height, or BMI-for-age when that is out of table range);
+  head circumference outside ±2 SD (severe outside ±3 SD). The mother's calm
+  status still uses weight-for-age, length-for-age and weight-for-length only.
+  **Clinical review:** confirm the overweight and head-size wording and the
+  follow-up notes with Dr Kalisto.
+- **Charts.** Clinician: Weight, Length, Weight for length (weight-for-length
+  under 24 months, weight-for-height from 24 months, charted by length or height
+  in cm), Head and BMI, as chips that wrap on small phones. Latest measurement
+  shows BAZ and HCZ. DawaMom: a Head chart appears only once the clinic has
+  measured head circumference; the history lists it as "head 41.6 cm".
+- **Data.** `child_growth_measurements.head_circumference_cm` (20 to 60 cm,
+  optional) in both projects. Clinician `record_child_growth_measurement` gains
+  a trailing `p_head_circumference_cm` (the old 7-argument signature is
+  replaced); growth sync events carry the value; the DawaMom receiver and its
+  Edge Function sanitizer accept it. Additive: existing rows keep null.
+- **Deploy order.** Apply both `202612010002` (QR) and `202612060001`
+  migrations, and redeploy `receive-dawa-clinician-child-health`, **before**
+  shipping either app build from this branch: the apps now select
+  `head_circumference_cm`.
+- **Screenshots.** Clinician `docs/qa/growth-charts/` (before and after);
+  DawaMom `docs/growth-charts-captures/`.

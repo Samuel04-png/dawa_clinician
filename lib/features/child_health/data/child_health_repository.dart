@@ -36,7 +36,7 @@ class ChildHealthRepository {
   static const _immunizationColumns =
       'id,child_id,vaccine_code,dose_number,date_given,batch_number,facility_name,recorded_by_name,status,void_reason,voided_by_name,voided_at';
   static const _growthColumns =
-      'id,child_id,measured_on,weight_kg,length_height_cm,measurement_position,muac_cm,facility_name,recorded_by_name,status,void_reason,voided_by_name,voided_at';
+      'id,child_id,measured_on,weight_kg,length_height_cm,measurement_position,muac_cm,head_circumference_cm,facility_name,recorded_by_name,status,void_reason,voided_by_name,voided_at';
 
   /// Children on a mother's record with a vaccine summary for each.
   Future<List<ChildSummary>> loadForMother(String motherId) async {
@@ -280,6 +280,10 @@ class ChildHealthRepository {
         'p_length_height_cm': draft.lengthHeightCm,
         'p_measurement_position': draft.lengthHeightCm == null ? null : draft.position.name,
         'p_muac_cm': draft.muacCm,
+        // Sent only when entered, so recording still works on a database
+        // that has not applied 202612060001 yet.
+        if (draft.headCircumferenceCm != null)
+          'p_head_circumference_cm': draft.headCircumferenceCm,
       });
 
   Future<void> voidRecord({
@@ -382,6 +386,7 @@ class MeasurementDraft {
     this.weightKg,
     this.lengthHeightCm,
     this.muacCm,
+    this.headCircumferenceCm,
   });
 
   final DateTime measuredOn;
@@ -389,10 +394,12 @@ class MeasurementDraft {
   final double? weightKg;
   final double? lengthHeightCm;
   final double? muacCm;
+  final double? headCircumferenceCm;
 
   static const weightRange = (0.5, 30.0);
   static const lengthRange = (30.0, 125.0);
   static const muacRange = (5.0, 25.0);
+  static const headRange = (20.0, 60.0);
 
   /// Lying under 24 months, standing from 24 months (WHO convention).
   static MeasurementPosition defaultPosition(DateTime dob, DateTime on) =>
@@ -406,7 +413,10 @@ class MeasurementDraft {
     if (measuredOn.isBefore(dateOfBirth)) {
       return 'The measurement date cannot be before the date of birth.';
     }
-    if (weightKg == null && lengthHeightCm == null && muacCm == null) {
+    if (weightKg == null &&
+        lengthHeightCm == null &&
+        muacCm == null &&
+        headCircumferenceCm == null) {
       return 'Enter at least one measurement.';
     }
     bool outside(double? v, (double, double) r) => v != null && (v < r.$1 || v > r.$2);
@@ -415,6 +425,9 @@ class MeasurementDraft {
       return 'Length or height must be between 30 and 125 cm.';
     }
     if (outside(muacCm, muacRange)) return 'MUAC must be between 5 and 25 cm.';
+    if (outside(headCircumferenceCm, headRange)) {
+      return 'Head circumference must be between 20 and 60 cm.';
+    }
     return null;
   }
 }

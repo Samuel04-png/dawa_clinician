@@ -53,7 +53,11 @@ class _Repo extends ChildHealthRepository {
       final l = reference.lms(GrowthIndicator.lengthHeightForAge, ChildSex.female, day.toDouble())!.valueAt(hz);
       return GrowthMeasurement(id: 'g$day', childId: 'c1', measuredOn: dob.add(Duration(days: day)),
           weightKg: double.parse(w.toStringAsFixed(2)), lengthHeightCm: double.parse(l.toStringAsFixed(1)),
-          position: MeasurementPosition.lying, muacCm: muac, recordedByName: 'Nurse Mwale');
+          position: MeasurementPosition.lying, muacCm: muac, recordedByName: 'Nurse Mwale',
+          headCircumferenceCm: double.parse(reference
+              .lms(GrowthIndicator.headCircumferenceForAge, ChildSex.female, day.toDouble())!
+              .valueAt(-0.6)
+              .toStringAsFixed(1)));
     }
     return ChildHealthRecord(
       child: child,
@@ -136,4 +140,39 @@ void main() {
       });
     });
   }
+
+  // Extra growth charts (feature/growth-charts-extra): docs/qa/growth-charts/.
+  for (final (segment, file) in const [
+    ('Weight for length', 'after-weight-for-length-mobile'),
+    ('Head', 'after-head-circumference-mobile'),
+    ('BMI', 'after-bmi-for-age-mobile'),
+  ]) {
+    testWidgets('growth chart $segment', (tester) async {
+      await capture(tester, '../growth-charts/$file', const Size(390, 1400),
+          ChildHealthWidget(childId: 'c1', repository: _Repo(reference), reference: reference, wrapInShell: false),
+          before: () async {
+        await tester.tap(find.text('Growth'));
+        await tester.pumpAndSettle();
+        final picker = find.byKey(const ValueKey('child-growth-chart-picker'));
+        final target = find.descendant(of: picker, matching: find.text(segment));
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+        // Bring the chart card under the latest-measurement card into view.
+        await tester.ensureVisible(picker);
+        await tester.pumpAndSettle();
+      });
+    });
+  }
+  testWidgets('record measurement dialog', (tester) async {
+    await capture(tester, '../growth-charts/after-record-measurement-dialog-mobile', const Size(390, 900),
+        ChildHealthWidget(childId: 'c1', repository: _Repo(reference), reference: reference, wrapInShell: false),
+        before: () async {
+      await tester.tap(find.text('Growth'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Record measurement').first);
+      await tester.pumpAndSettle();
+    });
+  });
 }

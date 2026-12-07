@@ -33,6 +33,9 @@ class GrowthChartPalette {
 
 /// One child's values against the WHO reference: median, ±2 SD and −3 SD,
 /// with the healthy band (−2 to +2 SD) lightly shaded.
+///
+/// Age-based indicators chart by age in months; weight-for-length and
+/// weight-for-height chart by length or height in cm.
 class GrowthChart extends StatelessWidget {
   const GrowthChart({
     super.key,
@@ -47,11 +50,10 @@ class GrowthChart extends StatelessWidget {
 
   final WhoGrowthReference reference;
   final ChildSex sex;
-
-  /// [GrowthIndicator.weightForAge] or [GrowthIndicator.lengthHeightForAge].
   final GrowthIndicator indicator;
 
-  /// (age in days, value) pairs, oldest first.
+  /// (x, value) pairs, oldest first. x is age in days, or length/height in cm
+  /// for [GrowthIndicator.weightForLength] and [GrowthIndicator.weightForHeight].
   final List<(double, double)> points;
   final GrowthChartPalette palette;
   final String semanticLabel;
@@ -59,14 +61,9 @@ class GrowthChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lastAge = points.isEmpty ? 0.0 : points.map((p) => p.$1).reduce(math.max);
-    // Show the child's span with some room ahead, in whole quarters, max 60 months.
-    final monthsShown =
-        (((lastAge / 30.4375) + 3) / 3).ceil().clamp(2, 20) * 3.0;
-    final maxDays = math.min(1856.0, monthsShown * 30.4375);
-    final step = maxDays <= 400 ? 7.0 : 30.0;
-    List<(double, double)> line(double z) =>
-        reference.curve(indicator, sex, z, fromX: 0, toX: maxDays, step: step);
+    final axis = indicator.byLength ? _lengthAxis() : _ageAxis();
+    List<(double, double)> line(double z) => reference.curve(indicator, sex, z,
+        fromX: axis.min, toX: axis.max, step: axis.step);
     final textScale = MediaQuery.textScalerOf(context);
     return Semantics(
       label: semanticLabel,
@@ -82,10 +79,9 @@ class GrowthChart extends StatelessWidget {
               sd2neg: line(-2),
               sd3neg: line(-3),
               points: points,
-              maxDays: maxDays,
-              monthsShown: monthsShown.round(),
+              axis: axis,
               palette: palette,
-              unit: indicator == GrowthIndicator.weightForAge ? 'kg' : 'cm',
+              unit: indicator.unit,
               labelSize: textScale.scale(10).clamp(10, 14).toDouble(),
               fontFamily: DefaultTextStyle.of(context).style.fontFamily,
             ),
@@ -94,6 +90,68 @@ class GrowthChart extends StatelessWidget {
       ),
     );
   }
+
+  _ChartAxis _ageAxis() {
+    const daysPerMonth = 30.4375;
+    final lastAge = points.isEmpty ? 0.0 : points.map((p) => p.$1).reduce(math.max);
+    // Show the child's span with some room ahead, in whole quarters, max 60 months.
+    final monthsShown = (((lastAge / daysPerMonth) + 3) / 3).ceil().clamp(2, 20) * 3;
+    final maxDays = math.min(1856.0, monthsShown * daysPerMonth);
+    final monthStep = monthsShown <= 12 ? 3 : monthsShown <= 24 ? 6 : 12;
+    return _ChartAxis(
+      min: 0,
+      max: maxDays,
+      step: maxDays <= 400 ? 7 : 30,
+      ticks: [
+        for (var month = 0; month <= monthsShown; month += monthStep)
+          (month * daysPerMonth, '$month'),
+      ],
+      title: 'age in months',
+    );
+  }
+
+  _ChartAxis _lengthAxis() {
+    final (tableMin, tableMax) = reference.range(indicator, sex);
+    var low = tableMin;
+    var high = tableMax;
+    if (points.isNotEmpty) {
+      final xs = points.map((p) => p.$1);
+      // About 10 cm either side of the child's measurements, on 5 cm lines.
+      low = math.max(tableMin, ((xs.reduce(math.min) - 10) / 5).floor() * 5.0);
+      high = math.min(tableMax, ((xs.reduce(math.max) + 10) / 5).ceil() * 5.0);
+      if (high - low < 20) high = math.min(tableMax, low + 20);
+    }
+    final tickStep = high - low <= 40 ? 5.0 : 10.0;
+    final firstTick = (low / tickStep).ceil() * tickStep;
+    return _ChartAxis(
+      min: low,
+      max: high,
+      step: 0.5,
+      ticks: [
+        for (var x = firstTick; x <= high + 1e-9; x += tickStep) (x, x.toStringAsFixed(0)),
+      ],
+      title: indicator == GrowthIndicator.weightForHeight ? 'height in cm' : 'length in cm',
+    );
+  }
+}
+
+@immutable
+class _ChartAxis {
+  const _ChartAxis({
+    required this.min,
+    required this.max,
+    required this.step,
+    required this.ticks,
+    required this.title,
+  });
+
+  final double min;
+  final double max;
+
+  /// Spacing of the reference-curve samples.
+  final double step;
+  final List<(double, String)> ticks;
+  final String title;
 }
 
 class _GrowthChartPainter extends CustomPainter {
@@ -103,8 +161,7 @@ class _GrowthChartPainter extends CustomPainter {
     required this.sd2neg,
     required this.sd3neg,
     required this.points,
-    required this.maxDays,
-    required this.monthsShown,
+    required this.axis,
     required this.palette,
     required this.unit,
     required this.labelSize,
@@ -113,8 +170,7 @@ class _GrowthChartPainter extends CustomPainter {
 
   final String? fontFamily;
   final List<(double, double)> median, sd2, sd2neg, sd3neg, points;
-  final double maxDays;
-  final int monthsShown;
+  final _ChartAxis axis;
   final GrowthChartPalette palette;
   final String unit;
   final double labelSize;
@@ -138,7 +194,7 @@ class _GrowthChartPainter extends CustomPainter {
     maxY += pad;
 
     Offset at(double x, double y) => Offset(
-          plot.left + x / maxDays * plot.width,
+          plot.left + (x - axis.min) / (axis.max - axis.min) * plot.width,
           plot.bottom - (y - minY) / (maxY - minY) * plot.height,
         );
 
@@ -154,14 +210,13 @@ class _GrowthChartPainter extends CustomPainter {
       _text(canvas, y.toStringAsFixed(maxY - minY < 10 ? 1 : 0),
           Offset(plot.left - 6, p.dy), align: TextAlign.right);
     }
-    final monthStep = monthsShown <= 12 ? 3 : monthsShown <= 24 ? 6 : 12;
-    for (var month = 0; month <= monthsShown; month += monthStep) {
-      final p = at(month * 30.4375, minY);
+    for (final (x, label) in axis.ticks) {
+      final p = at(x, minY);
       canvas.drawLine(Offset(p.dx, plot.top), Offset(p.dx, plot.bottom), grid);
-      _text(canvas, '$month', Offset(p.dx, plot.bottom + labelSize * .9),
+      _text(canvas, label, Offset(p.dx, plot.bottom + labelSize * .9),
           align: TextAlign.center);
     }
-    _text(canvas, 'age in months', Offset(plot.right, plot.bottom + labelSize * 2.5),
+    _text(canvas, axis.title, Offset(plot.right, plot.bottom + labelSize * 2.5),
         align: TextAlign.right);
     _text(canvas, unit, Offset(plot.left - 6, plot.top - labelSize * 1.2),
         align: TextAlign.right);
@@ -258,7 +313,11 @@ class _GrowthChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GrowthChartPainter old) =>
-      old.points != points || old.maxDays != maxDays || old.palette != palette;
+      old.points != points ||
+      old.axis.min != axis.min ||
+      old.axis.max != axis.max ||
+      old.median != median ||
+      old.palette != palette;
 }
 
 /// A short legend row used under the chart in both apps.
@@ -295,4 +354,39 @@ class GrowthChartLegend extends StatelessWidget {
           Text(label, style: style),
         ],
       );
+}
+
+/// Plain name of a growth chart.
+String growthChartTitle(GrowthIndicator indicator) => switch (indicator) {
+      GrowthIndicator.weightForAge => 'Weight-for-age',
+      GrowthIndicator.lengthHeightForAge => 'Length/height-for-age',
+      GrowthIndicator.weightForLength => 'Weight-for-length',
+      GrowthIndicator.weightForHeight => 'Weight-for-height',
+      GrowthIndicator.headCircumferenceForAge => 'Head circumference-for-age',
+      GrowthIndicator.bmiForAge => 'BMI-for-age',
+    };
+
+/// The point one measurement adds to a chart, or null when it has no value
+/// for it. Weight-for-length takes only measurements under 24 months and
+/// weight-for-height only those from 24 months, as WHO charts them.
+(double, double)? growthChartPoint(
+  GrowthIndicator indicator,
+  GrowthMeasurement measurement,
+  GrowthAssessment assessment,
+) {
+  final age = assessment.ageDays.toDouble();
+  final length = assessment.adjustedLengthCm;
+  final weight = measurement.weightKg;
+  return switch (indicator) {
+    GrowthIndicator.weightForAge => weight == null ? null : (age, weight),
+    GrowthIndicator.lengthHeightForAge => length == null ? null : (age, length),
+    GrowthIndicator.headCircumferenceForAge => measurement.headCircumferenceCm == null
+        ? null
+        : (age, measurement.headCircumferenceCm!),
+    GrowthIndicator.bmiForAge => assessment.bmi == null ? null : (age, assessment.bmi!),
+    GrowthIndicator.weightForLength || GrowthIndicator.weightForHeight =>
+      weight == null || length == null || assessment.whzIndicator != indicator
+          ? null
+          : (length, weight),
+  };
 }
