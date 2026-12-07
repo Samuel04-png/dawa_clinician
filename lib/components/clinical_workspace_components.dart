@@ -73,12 +73,14 @@ class ClinicalStatusChip extends StatelessWidget {
       ClinicalStatusTone.info => NavigationTokens.brand,
       ClinicalStatusTone.success => DawaTokens.statusSuccessText,
       ClinicalStatusTone.warning => DawaTokens.statusWarningText,
+      ClinicalStatusTone.danger => DawaTokens.statusDangerText,
     };
     final background = switch (tone) {
       ClinicalStatusTone.neutral => DawaTokens.surfaceTertiary,
       ClinicalStatusTone.info => NavigationTokens.selected,
       ClinicalStatusTone.success => DawaTokens.statusSuccessBg,
       ClinicalStatusTone.warning => DawaTokens.statusWarningBg,
+      ClinicalStatusTone.danger => DawaTokens.statusDangerBg,
     };
     return Semantics(
       label: label,
@@ -104,7 +106,7 @@ class ClinicalStatusChip extends StatelessWidget {
   }
 }
 
-enum ClinicalStatusTone { neutral, info, success, warning }
+enum ClinicalStatusTone { neutral, info, success, warning, danger }
 
 class ClinicalStatCard extends StatelessWidget {
   const ClinicalStatCard({

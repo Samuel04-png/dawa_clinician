@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '/components/clinical_workspace_components.dart';
 import '/components/dawa_design_system.dart';
 import '/features/child_health/data/child_health_repository.dart';
 import '/features/child_health/domain/child_records.dart';
+import '/features/child_health/domain/catch_up_plan.dart';
 import '/features/child_health/domain/child_vaccine_card.dart';
+import '/features/child_health/domain/who_growth.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 
 /// Shared frame for the child-health forms so they read like the rest of the
@@ -50,7 +53,8 @@ class _FormDialog extends StatelessWidget {
               children: [
                 Semantics(
                   header: true,
-                  child: Text(title, style: DawaTextStyles.pageTitle.copyWith(fontSize: 20)),
+                  child: Text(title,
+                      style: DawaTextStyles.pageTitle.copyWith(fontSize: 20)),
                 ),
                 const SizedBox(height: 4),
                 Text(subtitle, style: DawaTextStyles.secondary),
@@ -76,13 +80,15 @@ class _FormDialog extends StatelessWidget {
                   runSpacing: 10,
                   children: [
                     OutlinedButton(
-                      onPressed: saving ? null : () => Navigator.of(context).pop(),
+                      onPressed:
+                          saving ? null : () => Navigator.of(context).pop(),
                       child: const Text('Cancel'),
                     ),
                     FilledButton.icon(
                       key: const ValueKey('child-form-save'),
                       style: destructive
-                          ? FilledButton.styleFrom(backgroundColor: DawaTokens.statusDanger)
+                          ? FilledButton.styleFrom(
+                              backgroundColor: DawaTokens.statusDanger)
                           : null,
                       onPressed: saving ? null : onSave,
                       icon: saving
@@ -91,7 +97,11 @@ class _FormDialog extends StatelessWidget {
                               height: 16,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : Icon(destructive ? Icons.block_rounded : Icons.check_rounded, size: 18),
+                          : Icon(
+                              destructive
+                                  ? Icons.block_rounded
+                                  : Icons.check_rounded,
+                              size: 18),
                       label: Text(saveLabel),
                     ),
                   ],
@@ -139,13 +149,16 @@ class _DateField extends StatelessWidget {
           labelText: label,
           prefixIcon: const Icon(Icons.event_outlined),
         ),
-        child: Text(value == null ? 'Choose a date' : dateTimeFormat('d MMM y', value!)),
+        child: Text(value == null
+            ? 'Choose a date'
+            : dateTimeFormat('d MMM y', value!)),
       ),
     );
   }
 }
 
-InputDecoration _numberDecoration(String label, String unit, {String? helper}) =>
+InputDecoration _numberDecoration(String label, String unit,
+        {String? helper}) =>
     InputDecoration(labelText: label, suffixText: unit, helperText: helper);
 
 /// Brand-blue segmented buttons, matching the clinical tab bar selection.
@@ -173,7 +186,8 @@ Future<String?> showAddChildDialog(
 }) =>
     showDialog<String>(
       context: context,
-      builder: (_) => _AddChildDialog(repository: repository, motherId: motherId),
+      builder: (_) =>
+          _AddChildDialog(repository: repository, motherId: motherId),
     );
 
 class _AddChildDialog extends StatefulWidget {
@@ -193,6 +207,7 @@ class _AddChildDialogState extends State<_AddChildDialog> {
   ChildSex? _sex;
   DateTime? _dob;
   bool _saving = false;
+  String? _confirmedUnusual;
   String? _error;
 
   @override
@@ -212,12 +227,28 @@ class _AddChildDialogState extends State<_AddChildDialog> {
             ? 'Choose the child’s sex.'
             : _dob == null
                 ? 'Enter the date of birth.'
-                : (_weight.text.trim().isNotEmpty && (weight == null || weight < 0.3 || weight > 7))
+                : (_weight.text.trim().isNotEmpty &&
+                        (weight == null || weight < 0.3 || weight > 7))
                     ? 'Birth weight must be between 0.3 and 7 kg.'
-                    : (_length.text.trim().isNotEmpty && (length == null || length < 20 || length > 65))
+                    : (_length.text.trim().isNotEmpty &&
+                            (length == null || length < 20 || length > 65))
                         ? 'Birth length must be between 20 and 65 cm.'
                         : null;
     if (problem != null) return setState(() => _error = problem);
+    final unusual = [
+      if (weight != null && (weight < 1.0 || weight > 5.5))
+        '${weight.toStringAsFixed(2)} kg',
+      if (length != null && (length < 40 || length > 58))
+        '${length.toStringAsFixed(1)} cm',
+    ];
+    if (unusual.isNotEmpty && _confirmedUnusual != unusual.join()) {
+      return setState(() {
+        _confirmedUnusual = unusual.join();
+        _error =
+            'Birth ${unusual.join(' and ')} is unusual. Check the value on the card. '
+            'If it is right, tap Add child again to save it.';
+      });
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -233,10 +264,11 @@ class _AddChildDialogState extends State<_AddChildDialog> {
       );
       if (mounted) Navigator.of(context).pop(id);
     } on ChildHealthException catch (error) {
-      if (mounted) setState(() {
-        _saving = false;
-        _error = error.message;
-      });
+      if (mounted)
+        setState(() {
+          _saving = false;
+          _error = error.message;
+        });
     }
   }
 
@@ -281,18 +313,22 @@ class _AddChildDialogState extends State<_AddChildDialog> {
           Expanded(
             child: TextField(
               controller: _weight,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: _decimalOnly,
-              decoration: _numberDecoration('Birth weight', 'kg', helper: 'Optional'),
+              decoration:
+                  _numberDecoration('Birth weight', 'kg', helper: 'Optional'),
             ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: TextField(
               controller: _length,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: _decimalOnly,
-              decoration: _numberDecoration('Birth length', 'cm', helper: 'Optional'),
+              decoration:
+                  _numberDecoration('Birth length', 'cm', helper: 'Optional'),
             ),
           ),
         ]),
@@ -341,8 +377,7 @@ class _RecordDoseDialog extends StatefulWidget {
 }
 
 class _RecordDoseDialogState extends State<_RecordDoseDialog> {
-  late VaccineScheduleEntry? _dose =
-      widget.initial ?? widget.card.next?.entry;
+  late VaccineScheduleEntry? _dose = widget.initial ?? widget.card.next?.entry;
   final _batch = TextEditingController();
   DateTime? _date = DateTime.now();
   bool _saving = false;
@@ -361,7 +396,8 @@ class _RecordDoseDialogState extends State<_RecordDoseDialog> {
 
   Future<void> _save() async {
     final dose = _dose;
-    final date = _date == null ? null : DateTime(_date!.year, _date!.month, _date!.day);
+    final date =
+        _date == null ? null : DateTime(_date!.year, _date!.month, _date!.day);
     final now = DateTime.now();
     final problem = dose == null
         ? 'Choose the vaccine and dose.'
@@ -386,10 +422,11 @@ class _RecordDoseDialogState extends State<_RecordDoseDialog> {
       );
       if (mounted) Navigator.of(context).pop(true);
     } on ChildHealthException catch (error) {
-      if (mounted) setState(() {
-        _saving = false;
-        _error = error.message;
-      });
+      if (mounted)
+        setState(() {
+          _saving = false;
+          _error = error.message;
+        });
     }
   }
 
@@ -399,7 +436,8 @@ class _RecordDoseDialogState extends State<_RecordDoseDialog> {
     final selected = available.contains(_dose) ? _dose : null;
     return _FormDialog(
       title: 'Record vaccine',
-      subtitle: '${widget.child.name} · facility and clinician are recorded from your account.',
+      subtitle:
+          '${widget.child.name} · facility and clinician are recorded from your account.',
       error: _error,
       saving: _saving,
       saveLabel: 'Record dose',
@@ -417,7 +455,8 @@ class _RecordDoseDialogState extends State<_RecordDoseDialog> {
             for (final entry in available)
               DropdownMenuItem(
                 value: entry,
-                child: Text('${entry.doseLabel} · ${vaccineVisitLabel(entry.ageInDays)}'),
+                child: Text(
+                    '${entry.doseLabel} · ${vaccineVisitLabel(entry.ageInDays)}'),
               ),
           ],
           onChanged: (value) => setState(() => _dose = value),
@@ -455,18 +494,21 @@ Future<bool> showRecordMeasurementDialog(
 }) async =>
     await showDialog<bool>(
       context: context,
-      builder: (_) => _RecordMeasurementDialog(repository: repository, child: child),
+      builder: (_) =>
+          _RecordMeasurementDialog(repository: repository, child: child),
     ) ??
     false;
 
 class _RecordMeasurementDialog extends StatefulWidget {
-  const _RecordMeasurementDialog({required this.repository, required this.child});
+  const _RecordMeasurementDialog(
+      {required this.repository, required this.child});
 
   final ChildHealthRepository repository;
   final ChildProfile child;
 
   @override
-  State<_RecordMeasurementDialog> createState() => _RecordMeasurementDialogState();
+  State<_RecordMeasurementDialog> createState() =>
+      _RecordMeasurementDialogState();
 }
 
 class _RecordMeasurementDialogState extends State<_RecordMeasurementDialog> {
@@ -475,8 +517,8 @@ class _RecordMeasurementDialogState extends State<_RecordMeasurementDialog> {
   final _muac = TextEditingController();
   final _head = TextEditingController();
   late DateTime _date = DateTime.now();
-  late MeasurementPosition _position =
-      MeasurementDraft.defaultPosition(widget.child.dateOfBirth, DateTime.now());
+  late MeasurementPosition _position = MeasurementDraft.defaultPosition(
+      widget.child.dateOfBirth, DateTime.now());
   bool _positionTouched = false;
   bool _saving = false;
   String? _error;
@@ -497,7 +539,8 @@ class _RecordMeasurementDialogState extends State<_RecordMeasurementDialog> {
       (_muac, 'MUAC'),
       (_head, 'Head circumference'),
     ]) {
-      if (controller.text.trim().isNotEmpty && _parse(controller.text) == null) {
+      if (controller.text.trim().isNotEmpty &&
+          _parse(controller.text) == null) {
         return setState(() => _error = '$label must be a number.');
       }
     }
@@ -509,27 +552,31 @@ class _RecordMeasurementDialogState extends State<_RecordMeasurementDialog> {
       muacCm: _parse(_muac.text),
       headCircumferenceCm: _parse(_head.text),
     );
-    final problem = draft.validate(dateOfBirth: widget.child.dateOfBirth, now: DateTime.now());
+    final problem = draft.validate(
+        dateOfBirth: widget.child.dateOfBirth, now: DateTime.now());
     if (problem != null) return setState(() => _error = problem);
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
-      await widget.repository.recordMeasurement(childId: widget.child.id, draft: draft);
+      await widget.repository
+          .recordMeasurement(childId: widget.child.id, draft: draft);
       if (mounted) Navigator.of(context).pop(true);
     } on ChildHealthException catch (error) {
-      if (mounted) setState(() {
-        _saving = false;
-        _error = error.message;
-      });
+      if (mounted)
+        setState(() {
+          _saving = false;
+          _error = error.message;
+        });
     }
   }
 
   @override
   Widget build(BuildContext context) => _FormDialog(
         title: 'Record measurement',
-        subtitle: '${widget.child.name} · enter any of weight, length/height, head circumference and MUAC.',
+        subtitle:
+            '${widget.child.name} · enter any of weight, length/height, head circumference and MUAC.',
         error: _error,
         saving: _saving,
         saveLabel: 'Record measurement',
@@ -542,7 +589,8 @@ class _RecordMeasurementDialogState extends State<_RecordMeasurementDialog> {
             onPicked: (value) => setState(() {
               _date = value;
               if (!_positionTouched) {
-                _position = MeasurementDraft.defaultPosition(widget.child.dateOfBirth, value);
+                _position = MeasurementDraft.defaultPosition(
+                    widget.child.dateOfBirth, value);
               }
             }),
           ),
@@ -552,7 +600,8 @@ class _RecordMeasurementDialogState extends State<_RecordMeasurementDialog> {
             controller: _weight,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: _decimalOnly,
-            decoration: _numberDecoration('Weight', 'kg', helper: '0.5 to 30 kg'),
+            decoration:
+                _numberDecoration('Weight', 'kg', helper: '0.5 to 30 kg'),
           ),
           const SizedBox(height: 14),
           TextField(
@@ -560,7 +609,8 @@ class _RecordMeasurementDialogState extends State<_RecordMeasurementDialog> {
             controller: _length,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: _decimalOnly,
-            decoration: _numberDecoration('Length / height', 'cm', helper: '30 to 125 cm'),
+            decoration: _numberDecoration('Length / height', 'cm',
+                helper: '30 to 125 cm'),
           ),
           const SizedBox(height: 10),
           SegmentedButton<MeasurementPosition>(
@@ -596,7 +646,8 @@ class _RecordMeasurementDialogState extends State<_RecordMeasurementDialog> {
             controller: _muac,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: _decimalOnly,
-            decoration: _numberDecoration('MUAC', 'cm', helper: 'Optional, 6 to 59 months'),
+            decoration: _numberDecoration('MUAC', 'cm',
+                helper: 'Optional, 6 to 59 months'),
           ),
         ],
       );
@@ -668,10 +719,11 @@ class _VoidDialogState extends State<_VoidDialog> {
       );
       if (mounted) Navigator.of(context).pop(true);
     } on ChildHealthException catch (error) {
-      if (mounted) setState(() {
-        _saving = false;
-        _error = error.message;
-      });
+      if (mounted)
+        setState(() {
+          _saving = false;
+          _error = error.message;
+        });
     }
   }
 
@@ -698,4 +750,419 @@ class _VoidDialogState extends State<_VoidDialog> {
           ),
         ],
       );
+}
+
+// ---------------------------------------------------------------------------
+// Record today's visit: vaccines and measurements in one step
+// ---------------------------------------------------------------------------
+
+/// What was saved at a visit, for the confirmation message.
+@immutable
+class VisitSaved {
+  const VisitSaved(
+      {required this.doses, required this.measured, this.nextVisit});
+
+  final List<String> doses;
+  final bool measured;
+  final DateTime? nextVisit;
+
+  String get summary {
+    final parts = [
+      if (doses.isNotEmpty)
+        '${doses.length == 1 ? '1 vaccine' : '${doses.length} vaccines'} recorded',
+      if (measured) 'measurement recorded',
+    ];
+    final next = nextVisit == null
+        ? ''
+        : ' Next visit: ${dateTimeFormat('d MMM y', nextVisit!)}.';
+    return '${parts.isEmpty ? 'Saved' : parts.join(', ')}.$next'
+        .replaceFirstMapped(RegExp(r'^[a-z]'), (m) => m[0]!.toUpperCase());
+  }
+}
+
+Future<VisitSaved?> showRecordVisitDialog(
+  BuildContext context, {
+  required ChildHealthRepository repository,
+  required ChildProfile child,
+  required CatchUpPlan plan,
+  required WhoGrowthReference? reference,
+}) =>
+    showDialog<VisitSaved>(
+      context: context,
+      builder: (_) => _RecordVisitDialog(
+        repository: repository,
+        child: child,
+        plan: plan,
+        reference: reference,
+      ),
+    );
+
+class _RecordVisitDialog extends StatefulWidget {
+  const _RecordVisitDialog({
+    required this.repository,
+    required this.child,
+    required this.plan,
+    required this.reference,
+  });
+
+  final ChildHealthRepository repository;
+  final ChildProfile child;
+  final CatchUpPlan plan;
+  final WhoGrowthReference? reference;
+
+  @override
+  State<_RecordVisitDialog> createState() => _RecordVisitDialogState();
+}
+
+class _RecordVisitDialogState extends State<_RecordVisitDialog> {
+  late final Set<String> _ticked = {
+    for (final d in widget.plan.giveToday) d.entry.key
+  };
+  final _batches = <String, TextEditingController>{};
+  final _weight = TextEditingController();
+  final _length = TextEditingController();
+  final _muac = TextEditingController();
+  final _head = TextEditingController();
+  late DateTime _date = DateTime.now();
+  bool _showBatches = false;
+  bool _saving = false;
+  String? _error;
+  final _saved = <String>{};
+  bool _measurementSaved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final c in [_weight, _length, _muac, _head]) {
+      c.addListener(() => setState(() {}));
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in [..._batches.values, _weight, _length, _muac, _head]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  TextEditingController _batch(String key) =>
+      _batches.putIfAbsent(key, TextEditingController.new);
+
+  MeasurementDraft? get _draft {
+    final values =
+        [_weight, _length, _muac, _head].map((c) => _parse(c.text)).toList();
+    if (values.every((v) => v == null)) return null;
+    final day = DateTime(_date.year, _date.month, _date.day);
+    return MeasurementDraft(
+      measuredOn: day,
+      position: MeasurementDraft.defaultPosition(widget.child.dateOfBirth, day),
+      weightKg: values[0],
+      lengthHeightCm: values[1],
+      muacCm: values[2],
+      headCircumferenceCm: values[3],
+    );
+  }
+
+  Future<void> _save() async {
+    for (final (controller, label) in [
+      (_weight, 'Weight'),
+      (_length, 'Length or height'),
+      (_muac, 'MUAC'),
+      (_head, 'Head circumference'),
+    ]) {
+      if (controller.text.trim().isNotEmpty &&
+          _parse(controller.text) == null) {
+        return setState(() => _error = '$label must be a number.');
+      }
+    }
+    final draft = _draft;
+    final doses = [
+      for (final d in widget.plan.giveToday)
+        if (_ticked.contains(d.entry.key) && !_saved.contains(d.entry.key)) d,
+    ];
+    if (doses.isEmpty && draft == null && _saved.isEmpty) {
+      return setState(() => _error = 'Tick a vaccine or enter a measurement.');
+    }
+    final problem = draft?.validate(
+        dateOfBirth: widget.child.dateOfBirth, now: DateTime.now());
+    if (problem != null) return setState(() => _error = problem);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final day = DateTime(_date.year, _date.month, _date.day);
+    try {
+      // One call per dose; a dose already saved is not sent again on retry.
+      for (final dose in doses) {
+        final batch = _batches[dose.entry.key]?.text.trim();
+        await widget.repository.recordImmunization(
+          childId: widget.child.id,
+          dose: dose.entry,
+          dateGiven: day,
+          batchNumber: batch == null || batch.isEmpty ? null : batch,
+        );
+        _saved.add(dose.entry.key);
+      }
+      if (draft != null && !_measurementSaved) {
+        await widget.repository
+            .recordMeasurement(childId: widget.child.id, draft: draft);
+        _measurementSaved = true;
+      }
+      if (!mounted) return;
+      final given =
+          widget.plan.giveToday.where((d) => _saved.contains(d.entry.key));
+      Navigator.of(context).pop(VisitSaved(
+        doses: [for (final d in given) d.entry.doseLabel],
+        measured: _measurementSaved,
+        nextVisit: given.length == widget.plan.giveToday.length
+            ? widget.plan.nextVisitDate
+            : null,
+      ));
+    } on ChildHealthException catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = _saved.isEmpty
+              ? error.message
+              : '${error.message} Saved so far: ${[
+                  for (final d in widget.plan.giveToday)
+                    if (_saved.contains(d.entry.key)) d.entry.doseLabel
+                ].join(', ')}. Save again to record the rest.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final plan = widget.plan;
+    final today = plan.giveToday;
+    return _FormDialog(
+      title: 'Record today’s visit',
+      subtitle:
+          '${widget.child.name} · facility and clinician are recorded from your account.',
+      error: _error,
+      saving: _saving,
+      saveLabel: 'Save visit',
+      onSave: _save,
+      children: [
+        _DateField(
+          fieldKey: const ValueKey('visit-date'),
+          label: 'Visit date',
+          value: _date,
+          first: widget.child.dateOfBirth,
+          onPicked: (value) => setState(() => _date = value),
+        ),
+        const SizedBox(height: 20),
+        _section(
+            'Vaccines',
+            today.isEmpty
+                ? 'No vaccine can be given today.'
+                : 'Ticked: due or late and allowed today. Untick any not given.'),
+        for (final dose in today)
+          _VisitDoseTile(
+            key: ValueKey('visit-dose-${dose.entry.key}'),
+            dose: dose,
+            ticked: _ticked.contains(dose.entry.key),
+            saved: _saved.contains(dose.entry.key),
+            enabled: !_saving && !_saved.contains(dose.entry.key),
+            onChanged: (value) => setState(() => value
+                ? _ticked.add(dose.entry.key)
+                : _ticked.remove(dose.entry.key)),
+            batch: _showBatches && _ticked.contains(dose.entry.key)
+                ? _batch(dose.entry.key)
+                : null,
+          ),
+        if (today.isNotEmpty && !_showBatches)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('visit-add-batches'),
+              onPressed: () => setState(() => _showBatches = true),
+              icon: const Icon(Icons.qr_code_2_outlined, size: 18),
+              label: const Text('Add batch numbers'),
+            ),
+          ),
+        if (plan.nextVisitDate != null && today.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Next possible doses: ${plan.nextVisitDoses.map((d) => d.entry.doseLabel).join(', ')} '
+              'from ${dateTimeFormat('d MMM y', plan.nextVisitDate!)}.',
+              style: DawaTextStyles.secondary,
+            ),
+          ),
+        const SizedBox(height: 20),
+        _section('Measurements',
+            'Optional. Lying length under 2 years, standing height from 2 years.'),
+        Wrap(spacing: 12, runSpacing: 12, children: [
+          _numberField(_weight, 'Weight', 'kg', 'visit-weight'),
+          _numberField(_length, 'Length or height', 'cm', 'visit-length'),
+          _numberField(_muac, 'MUAC', 'cm', 'visit-muac'),
+          _numberField(_head, 'Head', 'cm', 'visit-head'),
+        ]),
+        _liveAssessment(),
+      ],
+    );
+  }
+
+  Widget _section(String title, String hint) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: DawaTextStyles.cardTitle),
+          const SizedBox(height: 2),
+          Text(hint, style: DawaTextStyles.secondary),
+        ]),
+      );
+
+  Widget _numberField(TextEditingController controller, String label,
+          String unit, String key) =>
+      SizedBox(
+        width: 134,
+        child: TextField(
+          key: ValueKey(key),
+          controller: controller,
+          enabled: !_saving && !_measurementSaved,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))
+          ],
+          decoration: InputDecoration(labelText: label, suffixText: unit),
+        ),
+      );
+
+  Widget _liveAssessment() {
+    final draft = _draft;
+    final reference = widget.reference;
+    if (draft == null || reference == null) return const SizedBox.shrink();
+    if (draft.validate(
+            dateOfBirth: widget.child.dateOfBirth, now: DateTime.now()) !=
+        null) {
+      return const SizedBox.shrink();
+    }
+    final assessment = GrowthAssessment.of(
+      child: widget.child,
+      measurement: GrowthMeasurement(
+        id: 'draft',
+        childId: widget.child.id,
+        measuredOn: draft.measuredOn,
+        weightKg: draft.weightKg,
+        lengthHeightCm: draft.lengthHeightCm,
+        position: draft.position,
+        muacCm: draft.muacCm,
+        headCircumferenceCm: draft.headCircumferenceCm,
+      ),
+      reference: reference,
+    );
+    final flags = assessment.flags;
+    final muac = assessment.muac;
+    String z(String name, double? value) => value == null
+        ? ''
+        : '$name ${value >= 0 ? '+' : '−'}${value.abs().toStringAsFixed(1)}';
+    final scores = [
+      z('WAZ', assessment.waz),
+      z('HAZ', assessment.haz),
+      z('WHZ', assessment.whz),
+      z('HCZ', assessment.hcz),
+    ].where((s) => s.isNotEmpty).join(' · ');
+    final concern = flags.any((f) => f.severe) || muac == MuacZone.red;
+    return Padding(
+      key: const ValueKey('visit-live-assessment'),
+      padding: const EdgeInsets.only(top: 12),
+      child: Semantics(
+        liveRegion: true,
+        child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (scores.isNotEmpty)
+                Text(scores, style: DawaTextStyles.secondary),
+              for (final flag in flags)
+                ClinicalStatusChip(
+                  label: flag.label,
+                  tone: flag.severe
+                      ? ClinicalStatusTone.danger
+                      : ClinicalStatusTone.warning,
+                  icon: Icons.priority_high_rounded,
+                ),
+              if (muac == MuacZone.red)
+                const ClinicalStatusChip(
+                    label: 'MUAC red zone', tone: ClinicalStatusTone.danger),
+              if (muac == MuacZone.yellow)
+                const ClinicalStatusChip(
+                    label: 'MUAC yellow zone',
+                    tone: ClinicalStatusTone.warning),
+              if (assessment.withinReference)
+                const ClinicalStatusChip(
+                  label: 'Within reference range',
+                  tone: ClinicalStatusTone.success,
+                  icon: Icons.check_rounded,
+                ),
+              if (concern)
+                Text(
+                    'Check the measurement again. If it is right, assess for referral.',
+                    style: DawaTextStyles.secondary.copyWith(
+                        color: DawaTokens.statusDangerText,
+                        fontWeight: FontWeight.w600)),
+            ]),
+      ),
+    );
+  }
+}
+
+class _VisitDoseTile extends StatelessWidget {
+  const _VisitDoseTile({
+    super.key,
+    required this.dose,
+    required this.ticked,
+    required this.saved,
+    required this.enabled,
+    required this.onChanged,
+    this.batch,
+  });
+
+  final VaccineDoseView dose;
+  final bool ticked;
+  final bool saved;
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+  final TextEditingController? batch;
+
+  @override
+  Widget build(BuildContext context) {
+    final late = dose.status == VaccineDoseStatus.overdue;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      CheckboxListTile(
+        value: saved || ticked,
+        onChanged: enabled ? (v) => onChanged(v ?? false) : null,
+        controlAffinity: ListTileControlAffinity.leading,
+        contentPadding: EdgeInsets.zero,
+        title: Text(dose.entry.doseLabel,
+            style: DawaTextStyles.body.copyWith(fontWeight: FontWeight.w600)),
+        subtitle: Text(
+          saved
+              ? 'Saved'
+              : '${vaccineVisitLabel(dose.entry.ageInDays)} dose · '
+                  '${late ? 'late since' : 'due'} ${dateTimeFormat('d MMM y', dose.dueDate)}',
+          style: DawaTextStyles.secondary.copyWith(
+              color: late && !saved ? DawaTokens.statusWarningText : null),
+        ),
+      ),
+      if (batch != null)
+        Padding(
+          padding: const EdgeInsets.only(left: 48, bottom: 8),
+          child: TextField(
+            controller: batch,
+            enabled: enabled,
+            decoration: InputDecoration(
+              labelText: '${dose.entry.doseLabel} batch',
+              helperText: 'Optional',
+              isDense: true,
+            ),
+          ),
+        ),
+    ]);
+  }
 }

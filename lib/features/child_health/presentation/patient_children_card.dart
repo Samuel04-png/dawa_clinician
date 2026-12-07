@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '/components/clinical_workspace_components.dart';
 import '/components/dawa_design_system.dart';
 import '/features/child_health/data/child_health_repository.dart';
+import '/features/child_health/domain/catch_up_plan.dart';
 import '/features/child_health/domain/child_age.dart';
 import '/features/child_health/domain/child_records.dart';
 import '/features/child_health/presentation/child_health_dialogs.dart';
@@ -30,7 +31,8 @@ class _PatientChildrenCardState extends State<PatientChildrenCard> {
       widget.repository ?? ChildHealthRepository();
   late Future<List<ChildSummary>> _children = _load();
 
-  Future<List<ChildSummary>> _load() => _repository.loadForMother(widget.motherId);
+  Future<List<ChildSummary>> _load() =>
+      _repository.loadForMother(widget.motherId);
 
   void _reload() => setState(() => _children = _load());
 
@@ -85,7 +87,8 @@ class _PatientChildrenCardState extends State<PatientChildrenCard> {
                   // page's primary loading indicator.
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text('Loading children…', style: DawaTextStyles.secondary),
+                    child: Text('Loading children…',
+                        style: DawaTextStyles.secondary),
                   )
                 else if (snapshot.hasError)
                   ClinicalEmptyState(
@@ -108,8 +111,10 @@ class _PatientChildrenCardState extends State<PatientChildrenCard> {
                   )
                 else
                   for (var i = 0; i < children.length; i++) ...[
-                    if (i > 0) const Divider(height: 1, color: DawaTokens.border),
-                    _ChildRow(summary: children[i], onOpen: () => _open(children[i])),
+                    if (i > 0)
+                      const Divider(height: 1, color: DawaTokens.border),
+                    _ChildRow(
+                        summary: children[i], onOpen: () => _open(children[i])),
                   ],
               ],
             );
@@ -129,7 +134,12 @@ class _ChildRow extends StatelessWidget {
     final child = summary.child;
     final card = summary.card;
     final today = DateTime.now();
-    final overdue = card.overdue.length;
+    final plan = CatchUpPlan.of(card);
+    final next = plan.giveToday.isNotEmpty
+        ? 'give today: ${plan.giveToday.length == 1 ? '1 dose' : '${plan.giveToday.length} doses'}'
+        : plan.nextVisitDate == null
+            ? null
+            : 'next ${dateTimeFormat('d MMM', plan.nextVisitDate!)}';
     return InkWell(
       key: ValueKey('patient-child-${child.id}'),
       onTap: onOpen,
@@ -154,24 +164,23 @@ class _ChildRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Wrap(spacing: 6, runSpacing: 6, children: [
-                    if (overdue > 0)
-                      ClinicalStatusChip(
-                        label: '$overdue overdue',
-                        tone: ClinicalStatusTone.warning,
-                        icon: Icons.event_busy_outlined,
-                      )
-                    else if (card.isComplete)
-                      const ClinicalStatusChip(
-                        label: 'Schedule complete',
-                        tone: ClinicalStatusTone.success,
-                        icon: Icons.verified_outlined,
-                      )
-                    else
-                      ClinicalStatusChip(
-                        label: '${card.givenCount}/${card.doses.length} doses',
-                        tone: ClinicalStatusTone.info,
-                        icon: Icons.vaccines_outlined,
-                      ),
+                    ClinicalStatusChip(
+                      key: ValueKey('patient-child-status-${child.id}'),
+                      label:
+                          [plan.headline, if (next != null) next].join(' · '),
+                      tone: switch (plan.standing) {
+                        ImmunisationStanding.catchingUp =>
+                          ClinicalStatusTone.warning,
+                        ImmunisationStanding.dueToday =>
+                          ClinicalStatusTone.info,
+                        ImmunisationStanding.noSchedule =>
+                          ClinicalStatusTone.neutral,
+                        _ => ClinicalStatusTone.success,
+                      },
+                      icon: plan.standing == ImmunisationStanding.catchingUp
+                          ? Icons.update_rounded
+                          : Icons.vaccines_outlined,
+                    ),
                     if (child.lowBirthWeight)
                       const ClinicalStatusChip(
                         label: 'Low birth weight',
@@ -183,7 +192,8 @@ class _ChildRow extends StatelessWidget {
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, color: DawaTokens.textMuted),
+            const Icon(Icons.chevron_right_rounded,
+                color: DawaTokens.textMuted),
           ],
         ),
       ),

@@ -131,14 +131,17 @@ void main() {
     expect(find.text('Synthetic Baby'), findsOneWidget);
     expect(find.text('Low birth weight'), findsOneWidget);
     expect(find.byKey(const ValueKey('child-due-list')), findsOneWidget);
-    // OPV 0 was never given: overdue. BCG is given.
+    // OPV 0 was never given: overdue. BCG is given. Late visits are folded.
+    expect(find.byKey(const ValueKey('record-OPV#0')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('visit-0')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('record-OPV#0')), findsOneWidget);
     expect(find.text('Given'), findsOneWidget);
     expect(find.byKey(const ValueKey('child-print-card')), findsOneWidget);
 
-    await tester.tap(find.text('Growth'));
+    await tester.tap(find.text('Growth').last);
     await tester.pumpAndSettle();
-    expect(find.text('Underweight'), findsOneWidget);
+    expect(find.text('Underweight'), findsWidgets); // summary chip and latest measurement
     expect(find.text('MUAC red zone'), findsOneWidget);
     expect(find.byKey(const ValueKey('child-growth-chart-weightForAge')), findsOneWidget);
     expect(find.byKey(const ValueKey('child-voided-entries')), findsOneWidget);
