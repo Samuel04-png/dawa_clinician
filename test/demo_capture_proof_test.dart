@@ -1,3 +1,4 @@
+import 'package:clinician/application/cacx/cacx_model.dart';
 import 'package:clinician/application/cacx/cacx_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
+    // Pin demo dates so the training screenshot is stable.
+    MockData.clock = () => DateTime(2026, 11, 20, 9);
     for (final channel in [
       'com.llfbandit.app_links/events',
       'com.llfbandit.app_links/messages'
