@@ -831,7 +831,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Create Patient'));
     await tester.pumpAndSettle();
-    expect(find.text('Some required information is missing.'), findsOneWidget);
+    expect(find.text('A required detail is missing. Check the highlighted fields.'), findsOneWidget);
     expect(maternalWrites, isEmpty);
     Finder field(String label) => find.byWidgetPredicate(
         (w) => w is TextField && w.decoration?.labelText == label);

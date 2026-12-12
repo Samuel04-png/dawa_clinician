@@ -16,7 +16,7 @@ class CreateMomModel extends FlutterFlowModel<CreateMomWidget> {
   String? Function(BuildContext, String?)? textController1Validator;
   String? _textController1Validator(BuildContext context, String? val) {
     if (val == null || val.isEmpty) {
-      return 'Field is required';
+      return 'Fill this in to continue.';
     }
 
     return null;
@@ -28,7 +28,7 @@ class CreateMomModel extends FlutterFlowModel<CreateMomWidget> {
   String? Function(BuildContext, String?)? textController2Validator;
   String? _textController2Validator(BuildContext context, String? val) {
     if (val == null || val.isEmpty) {
-      return 'Field is required';
+      return 'Fill this in to continue.';
     }
 
     return null;
@@ -40,7 +40,7 @@ class CreateMomModel extends FlutterFlowModel<CreateMomWidget> {
   String? Function(BuildContext, String?)? textController3Validator;
   String? _textController3Validator(BuildContext context, String? val) {
     if (val == null || val.isEmpty) {
-      return 'Field is required';
+      return 'Fill this in to continue.';
     }
 
     return null;
@@ -53,7 +53,7 @@ class CreateMomModel extends FlutterFlowModel<CreateMomWidget> {
   String? Function(BuildContext, String?)? textController4Validator;
   String? _textController4Validator(BuildContext context, String? val) {
     if (val == null || val.isEmpty) {
-      return 'Field is required';
+      return 'Fill this in to continue.';
     }
 
     return null;
