@@ -18,6 +18,8 @@ import '/components/workspace_shell.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/services/edge_device/edge_device_manager.dart';
 import 'patient_registry_filters.dart';
+import '/components/clinical_care_ui.dart';
+import '/components/dawa_design_system.dart';
 export 'moms_model.dart';
 
 class MomsWidget extends StatefulWidget {
@@ -41,6 +43,25 @@ class _MomsWidgetState extends State<MomsWidget> {
   PatientRegistryFilter filter = PatientRegistryFilter.all;
   int request = 0;
   StreamSubscription<AuthState>? authSubscription;
+  Timer? _searchDebounce;
+
+  /// The query the list is filtered by: the field value 250 ms after typing
+  /// stops, so a long registry does not re-filter on every key.
+  String _query = '';
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    setState(() {}); // Show or hide the clear button straight away.
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) setState(() => _query = value);
+    });
+  }
+
+  void _clearSearch() {
+    _searchDebounce?.cancel();
+    searchController.clear();
+    setState(() => _query = '');
+  }
   DateTime get now => (widget.now?.call() ?? DateTime.now()).toLocal();
 
   @override
@@ -56,6 +77,7 @@ class _MomsWidgetState extends State<MomsWidget> {
         if (!mounted || userId == nextUserId) return;
         userId = nextUserId;
         searchController.clear();
+        _query = '';
         filter = PatientRegistryFilter.all;
         // Clear the previous account's data immediately. Generation tracking
         // prevents an older in-flight request from restoring it.
@@ -68,6 +90,7 @@ class _MomsWidgetState extends State<MomsWidget> {
   @override
   void dispose() {
     request++;
+    _searchDebounce?.cancel();
     authSubscription?.cancel();
     searchController.dispose();
     searchFocus.dispose();
@@ -82,10 +105,27 @@ class _MomsWidgetState extends State<MomsWidget> {
       if (mounted && current == request)
         setState(() =>
             patients = AsyncSnapshot.withData(ConnectionState.done, records));
+      unawaited(_fillChildrenCounts(current, records));
     } catch (error) {
       if (mounted && current == request)
         setState(() =>
             patients = AsyncSnapshot.withError(ConnectionState.done, error));
+    }
+  }
+
+  Future<void> _fillChildrenCounts(
+      int current, List<DashboardPatient> records) async {
+    final source = repository;
+    if (source is! SupabaseHomeDashboardRepository) return;
+    try {
+      final counts =
+          await source.loadChildrenCounts([for (final p in records) p.id]);
+      if (!mounted || current != request || counts.isEmpty) return;
+      setState(() => patients = AsyncSnapshot.withData(ConnectionState.done, [
+            for (final p in records) p.withChildrenCount(counts[p.id] ?? 0)
+          ]));
+    } catch (_) {
+      // Counts are a convenience; the list is complete without them.
     }
   }
 
@@ -170,7 +210,7 @@ class _MomsWidgetState extends State<MomsWidget> {
   List<Widget> _slivers() {
     final records = patients.data;
     final searched = records
-            ?.where((p) => registryMatchesSearch(p, searchController.text))
+            ?.where((p) => registryMatchesSearch(p, _query))
             .toList() ??
         [];
     final visible =
@@ -196,22 +236,41 @@ class _MomsWidgetState extends State<MomsWidget> {
                 rows: 6, label: 'Loading patient records')))
       else if (visible.isEmpty)
         SliverToBoxAdapter(
-            child: _surface(DashboardMessage(
-                title: records.isEmpty
-                    ? 'No patients registered yet'
-                    : 'No matching patients',
-                message: records.isEmpty
-                    ? 'Use New Patient to register a patient.'
-                    : 'Try another search or change the selected filter.',
-                action: records.isEmpty
-                    ? null
-                    : TextButton(
-                        onPressed: () {
-                          searchController.clear();
-                          setState(() => filter = PatientRegistryFilter.all);
-                          searchFocus.requestFocus();
-                        },
-                        child: const Text('Clear search and filters')))))
+            child: _surface(records.isEmpty
+                ? const DashboardMessage(
+                    title: 'No patients registered yet',
+                    message: 'Use New Patient to register a patient.')
+                : DashboardMessage(
+                    key: const ValueKey('patients-no-match'),
+                    title: _query.trim().isEmpty
+                        ? 'No patients in this filter'
+                        : 'No match for \u2018${_query.trim()}\u2019',
+                    message: _query.trim().isEmpty
+                        ? 'Choose All to see every patient.'
+                        : 'Try the Child Health ID or scan the QR on the mother\u2019s phone.',
+                    action: Wrap(spacing: 8, runSpacing: 8, children: [
+                      FilledButton.icon(
+                          key: const ValueKey('patients-no-match-scan'),
+                          onPressed: () {
+                            ClinicalFeedback.tap();
+                            context.pushNamed(ChildLookupWidget.routeName);
+                          },
+                          style: FilledButton.styleFrom(
+                              backgroundColor: NavigationTokens.brand,
+                              minimumSize: const Size(0, 44)),
+                          icon: const Icon(Icons.qr_code_scanner_rounded,
+                              size: 18),
+                          label: const Text('Scan QR')),
+                      TextButton(
+                          onPressed: () {
+                            _clearSearch();
+                            setState(() => filter = PatientRegistryFilter.all);
+                            searchFocus.requestFocus();
+                          },
+                          style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 44)),
+                          child: const Text('Clear search and filters')),
+                    ]))))
       else ...[
         SliverToBoxAdapter(
             child: Padding(
@@ -319,7 +378,11 @@ class _MomsWidgetState extends State<MomsWidget> {
         TextField(
             controller: searchController,
             focusNode: searchFocus,
-            onChanged: (_) => setState(() {}),
+            onChanged: _onSearchChanged,
+            onSubmitted: (value) {
+              _searchDebounce?.cancel();
+              setState(() => _query = value);
+            },
             autocorrect: false,
             enableSuggestions: false,
             textInputAction: TextInputAction.search,
@@ -336,8 +399,7 @@ class _MomsWidgetState extends State<MomsWidget> {
                     : IconButton(
                         tooltip: 'Clear search',
                         onPressed: () {
-                          searchController.clear();
-                          setState(() {});
+                          _clearSearch();
                           searchFocus.requestFocus();
                         },
                         icon: const Icon(PhosphorIconsRegular.x, size: 18)),
@@ -362,7 +424,10 @@ class _MomsWidgetState extends State<MomsWidget> {
                   label: Text(option.label),
                   selected: filter == option,
                   showCheckmark: false,
-                  onSelected: (_) => setState(() => filter = option),
+                  onSelected: (_) {
+                    if (filter != option) ClinicalFeedback.select();
+                    setState(() => filter = option);
+                  },
                   selectedColor: NavigationTokens.selected,
                   backgroundColor: Colors.white,
                   side: BorderSide(
@@ -400,38 +465,49 @@ class RegistryPatientRow extends StatelessWidget {
   final VoidCallback onOpen;
   final bool first, last;
 
+  /// "Pregnant", "Postnatal" or nothing, from what DawaMom last shared.
+  static String? stageLabel(DashboardPatient p) => switch (p.pregnancyStatus) {
+        'pregnant' => 'Pregnant',
+        'postnatal' || 'postpartum' || 'delivered' => 'Postnatal',
+        _ => null,
+      };
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, size) {
         final wide = size.maxWidth >= 860 &&
             MediaQuery.textScalerOf(context).scale(14) <= 21;
         final age = registryPatientAge(patient, now);
-        final words = patient.name
-            .trim()
-            .split(RegExp(r'\s+'))
-            .where((p) => p.isNotEmpty)
-            .toList();
-        final initials = words.isEmpty
-            ? '?'
-            : words.take(2).map((p) => p.characters.first.toUpperCase()).join();
-        final updated = patient.activityAt == null
+        final stage = stageLabel(patient);
+        final kids = patient.childrenCount;
+        final lastSeen = patient.activityAt == null
             ? null
-            : 'Updated ${DateFormat('d MMM y').format(patient.activityAt!.toLocal())}';
-        final status = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                  patient.missingFields.isEmpty
-                      ? 'Registration complete'
-                      : 'Needs completion',
-                  style: DashboardStyles.secondary.copyWith(
-                      color: patient.missingFields.isEmpty
-                          ? NavigationTokens.secondary
-                          : NavigationTokens.warning)),
-              if (patient.missingFields.isNotEmpty)
-                Text('Missing ${patient.missingFields.join(', ')}',
-                    style: DashboardStyles.secondary),
-            ]);
+            : clinicalAgo(patient.activityAt!, now);
+        final chips = Wrap(spacing: 6, runSpacing: 6, children: [
+          if (age != null)
+            ClinicalChip(
+                label: '$age yrs',
+                semanticLabel: '$age years old',
+                color: DawaTokens.textSecondary,
+                background: DawaTokens.surfaceTertiary),
+          if (stage != null)
+            ClinicalChip(
+                label: stage,
+                color: DawaTokens.brandPrimary,
+                background: DawaTokens.brandPrimaryPale),
+          if (kids != null && kids > 0)
+            ClinicalChip(
+                key: const ValueKey('row-children'),
+                label: kids == 1 ? '1 child' : '$kids children',
+                icon: Icons.child_care_rounded,
+                color: DawaTokens.statusSuccessText,
+                background: DawaTokens.statusSuccessBg),
+          if (patient.imported) const PatientSourceBadge(onDawaMom: true),
+        ]);
+        final status = patient.missingFields.isEmpty
+            ? null
+            : Text('Missing ${patient.missingFields.join(', ')}',
+                style: DashboardStyles.secondary
+                    .copyWith(color: NavigationTokens.warning));
         final identity = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -439,69 +515,71 @@ class RegistryPatientRow extends StatelessWidget {
               Text(patient.displayName,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: DashboardStyles.body
-                      .copyWith(fontWeight: FontWeight.w500)),
-              const SizedBox(height: 3),
+                  style: DashboardStyles.body.copyWith(
+                      fontWeight: FontWeight.w600, fontSize: 15)),
+              const SizedBox(height: 6),
+              chips,
+            ]);
+        final secondary = Column(
+            crossAxisAlignment:
+                wide ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
               Text(
-                  patient.identifier.isEmpty
-                      ? 'Record ${patient.id}'
-                      : 'ID ${patient.identifier}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  lastSeen == null ? 'No visits yet' : 'Last update $lastSeen',
                   style: DashboardStyles.secondary),
-              if (patient.imported)
-                const Text('Dawa Mom', style: DashboardStyles.secondary),
+              if (patient.identifier.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text('ID ${patient.identifier}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: DashboardStyles.secondary),
+              ],
+              if (status != null) ...[const SizedBox(height: 2), status],
             ]);
         final radius = BorderRadius.vertical(
             top: first ? const Radius.circular(14) : Radius.zero,
             bottom: last ? const Radius.circular(14) : Radius.zero);
         return Semantics(
             button: true,
-            label: 'Open patient record',
+            label: [
+              'Open patient record: ${patient.displayName}',
+              if (age != null) '$age years',
+              if (stage != null) stage,
+              if (kids != null && kids > 0)
+                kids == 1 ? '1 child' : '$kids children',
+              if (patient.imported) 'on DawaMom',
+            ].join(', '),
+            excludeSemantics: true,
             child: Material(
                 color: Colors.white,
                 shape: RoundedRectangleBorder(
                     borderRadius: radius,
                     side: const BorderSide(color: NavigationTokens.border)),
                 child: InkWell(
-                  onTap: onOpen,
+                  onTap: () {
+                    ClinicalFeedback.tap();
+                    onOpen();
+                  },
                   borderRadius: radius,
                   hoverColor: NavigationTokens.hover,
                   focusColor: NavigationTokens.selected,
                   splashColor: NavigationTokens.pressed,
                   child: Padding(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 18, vertical: 16),
+                          horizontal: 16, vertical: 14),
                       child: Row(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            ExcludeSemantics(
-                                child: CircleAvatar(
-                                    radius: 17,
-                                    backgroundColor: NavigationTokens.selected,
-                                    child: Text(initials,
-                                        style: const TextStyle(
-                                            fontSize: 11,
-                                            color: NavigationTokens.brand)))),
-                            const SizedBox(width: 12),
+                            ClinicalAvatar(
+                                name: patient.displayName,
+                                size: 44,
+                                fromApp: patient.imported),
+                            const SizedBox(width: 14),
                             if (wide) ...[
-                              Expanded(flex: 5, child: identity),
+                              Expanded(flex: 6, child: identity),
                               const SizedBox(width: 16),
-                              SizedBox(
-                                  width: 64,
-                                  child: Text(age == null ? '—' : '$age years',
-                                      style: DashboardStyles.secondary,
-                                      semanticsLabel: age == null
-                                          ? 'Age unavailable'
-                                          : '$age years old')),
-                              const SizedBox(width: 20),
-                              Expanded(flex: 4, child: status),
-                              const SizedBox(width: 16),
-                              SizedBox(
-                                  width: 130,
-                                  child: Text(
-                                      updated ?? 'Activity date unavailable',
-                                      style: DashboardStyles.secondary)),
+                              Expanded(flex: 3, child: secondary),
                             ] else
                               Expanded(
                                   child: Column(
@@ -510,22 +588,11 @@ class RegistryPatientRow extends StatelessWidget {
                                       children: [
                                     identity,
                                     const SizedBox(height: 8),
-                                    if (age != null || updated != null) ...[
-                                      Text(
-                                          [
-                                            if (age != null) '$age years',
-                                            if (updated != null) updated
-                                          ].join(' · '),
-                                          style: DashboardStyles.secondary),
-                                      const SizedBox(height: 4)
-                                    ],
-                                    status,
+                                    secondary,
                                   ])),
                             const SizedBox(width: 12),
-                            const ExcludeSemantics(
-                                child: Icon(PhosphorIconsRegular.caretRight,
-                                    size: 18,
-                                    color: NavigationTokens.secondary)),
+                            const Icon(PhosphorIconsRegular.caretRight,
+                                size: 18, color: NavigationTokens.secondary),
                           ])),
                 )));
       });
