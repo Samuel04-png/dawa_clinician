@@ -751,7 +751,7 @@ class _CaCxAppState extends State<CaCxApp> {
     if (!mounted) return;
     _setFlowStatus(
       'Offline mode: device result saved locally',
-      warning: 'Result queued for Supabase sync when internet returns.',
+      warning: 'Saved on this device. It will send when you’re back online.',
     );
     setState(() {
       _screeningRecordId = null;

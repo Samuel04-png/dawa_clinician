@@ -28,6 +28,7 @@ class _OfflineStatusScopeState extends State<OfflineStatusScope> {
   String? _dismissedStatusKey;
   String? _warmedUser;
   bool _warming = false;
+  int _waiting = 0;
 
   @override
   void initState() {
@@ -49,9 +50,11 @@ class _OfflineStatusScopeState extends State<OfflineStatusScope> {
       unawaited(_warmClinicalCache());
     }
     if (snapshot.isOffline) _warmedUser = null;
+    final waiting = await _waitingCount();
     if (!mounted) {
       return;
     }
+    if (waiting != _waiting) setState(() => _waiting = waiting);
     if (!snapshot.isOffline && _dismissedStatusKey != null) {
       setState(() => _dismissedStatusKey = null);
     }
@@ -87,6 +90,22 @@ class _OfflineStatusScopeState extends State<OfflineStatusScope> {
     }
   }
 
+  /// Results saved on this device that have not reached the server yet.
+  Future<int> _waitingCount() async {
+    try {
+      final uid = ClinicalOfflineStore.userId;
+      if (uid.isEmpty) return 0;
+      final counts = await Future.wait([
+        ClinicalOfflineStore.pendingCount(uid),
+        CacxScreeningResultsRepository.pendingCount(),
+        CacxScanDrafts.forUser(uid).then((rows) => rows.length),
+      ]);
+      return counts.fold<int>(0, (a, b) => a + b);
+    } catch (_) {
+      return 0;
+    }
+  }
+
   Future<void> _syncScanDrafts() async {
     try {
       await ClinicalOfflineStore.sync();
@@ -119,6 +138,7 @@ class _OfflineStatusScopeState extends State<OfflineStatusScope> {
                     color: Colors.transparent,
                     child: _OfflineBanner(
                       message: snapshot!.message,
+                      waiting: _waiting,
                       onDismiss: () {
                         if (statusKey == null) {
                           return;
@@ -149,9 +169,11 @@ class _OfflineBanner extends StatelessWidget {
   const _OfflineBanner({
     required this.message,
     required this.onDismiss,
+    this.waiting = 0,
   });
 
   final String message;
+  final int waiting;
   final VoidCallback onDismiss;
 
   @override
@@ -175,14 +197,33 @@ class _OfflineBanner extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              message,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: DawaTextStyles.secondary.copyWith(
-                color: DawaTokens.statusWarningText,
-                fontWeight: FontWeight.w700,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  message,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: DawaTextStyles.secondary.copyWith(
+                    color: DawaTokens.statusWarningText,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (waiting > 0) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    waiting == 1
+                        ? '1 result is waiting to send.'
+                        : '$waiting results are waiting to send.',
+                    key: const ValueKey('offline-waiting-count'),
+                    style: DawaTextStyles.secondary.copyWith(
+                      color: DawaTokens.statusWarningText,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           const SizedBox(width: 8),

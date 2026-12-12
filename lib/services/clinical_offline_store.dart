@@ -160,6 +160,10 @@ class ClinicalOfflineStore {
     }
   }
 
+  /// How many results wait in this user's outbox. Read only.
+  static Future<int> pendingCount(String uid) async =>
+      uid.isEmpty ? 0 : (await cached(uid, 'outbox'))?.length ?? 0;
+
   static Future<void> sync() => locked(() async {
         final uid = supabaseClient.auth.currentUser?.id;
         if (uid == null) return;
