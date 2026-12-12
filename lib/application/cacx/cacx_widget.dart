@@ -3022,6 +3022,7 @@ class _CaCxAppState extends State<CaCxApp> {
             resultSourceLabel: 'Saved result',
             isTraining: false,
             breakdown: record.analysisResult?.predictionBreakdown,
+            topConfidence: record.analysisResult?.confidence,
             compact: true,
           ),
           const SizedBox(height: 14),
@@ -3931,8 +3932,10 @@ class _CaCxAppState extends State<CaCxApp> {
     required String resultSourceLabel,
     required bool isTraining,
     List<PredictionBreakdownItem>? breakdown,
+    double? topConfidence,
     bool compact = false,
   }) {
+    final confidence = topConfidence ?? _analysisResult?.confidence;
     final items = _compactPredictionBreakdownItems(
       breakdown ?? _analysisResult?.predictionBreakdown ?? const [],
     );
@@ -3961,9 +3964,11 @@ class _CaCxAppState extends State<CaCxApp> {
                   style: DawaTextStyles.cardTitle),
               DawaStatusBadge(
                   status: 'completed',
-                  label: items.isEmpty
-                      ? 'Top score ${_analysisResult!.confidence.toStringAsFixed(1)}%'
-                      : '${items.length} classes'),
+                  label: items.isNotEmpty
+                      ? '${items.length} classes'
+                      : confidence == null
+                          ? 'No class scores saved'
+                          : 'Top score ${confidence.toStringAsFixed(1)}%'),
             ],
           ),
           const SizedBox(height: 8),
