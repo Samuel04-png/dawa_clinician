@@ -109,7 +109,8 @@ String clinicalAgo(DateTime at, DateTime now) {
   if (d.inHours < 24) return '${d.inHours} h ago';
   if (d.inDays == 1) return 'yesterday';
   if (d.inDays < 7) return '${d.inDays} days ago';
-  return DateFormat('d MMM').format(at.toLocal());
+  final local = at.toLocal();
+  return DateFormat(local.year == now.year ? 'd MMM' : 'd MMM y').format(local);
 }
 
 /// A short, readable record code in place of a database id. Use only where
