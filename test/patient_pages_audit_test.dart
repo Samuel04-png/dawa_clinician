@@ -411,11 +411,11 @@ void main() {
       };
       await pumpPage(tester, 'PatientDetails', size,
           scale: viewport == 'large-text' ? 2 : 1);
-      expect(queriedPatient, 'eq.QA-1042');
+      expect(queriedPatient, contains('QA-1042'));
       await openRecordTab(tester, 'screenings');
       expect(find.text('Latest screening'), findsOneWidget);
-      expect(find.text('2 saved screenings'), findsOneWidget);
-      expect(find.text('No screenings yet'), findsNothing);
+      expect(find.text('2 saved scans'), findsOneWidget);
+      expect(find.text('No scans yet'), findsNothing);
       expect(find.text('QA result requiring review'), findsNWidgets(2));
       expect(find.text('QA previous result'), findsOneWidget);
       expect(find.text('AI estimate — clinician must review'), findsOneWidget);
@@ -460,13 +460,13 @@ void main() {
     failHistory = true;
     await pumpPage(tester, 'PatientDetails', const Size(1440, 1000));
     await openRecordTab(tester, 'screenings');
-    expect(find.text('Screening history unavailable'), findsOneWidget);
-    expect(find.text('No screenings yet'), findsNothing);
+    expect(find.text('Scan history unavailable'), findsOneWidget);
+    expect(find.text('No scans yet'), findsNothing);
     expect(find.textContaining('internal private server trace'), findsNothing);
     failHistory = false;
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
-    expect(find.text('No screenings yet'), findsOneWidget);
+    expect(find.text('No scans yet'), findsOneWidget);
     expect(historyRequests, 2);
     tester.view.physicalSize = const Size(1024, 900);
     await tester.pumpAndSettle();
@@ -501,8 +501,8 @@ void main() {
     pending.complete(http.Response('[]', 200,
         headers: {'content-type': 'application/json'}));
     await tester.pumpAndSettle();
-    expect(queriedPatient, 'eq.QA-2043');
-    expect(find.text('No screenings yet'), findsOneWidget);
+    expect(queriedPatient, contains('QA-2043'));
+    expect(find.text('No scans yet'), findsOneWidget);
     expect(find.text('First patient result'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
@@ -524,7 +524,7 @@ void main() {
     await tester.tap(find.byTooltip('Copy full patient reference'));
     await tester.pumpAndSettle();
     expect(copied, patientReference);
-    expect(queriedPatient, 'eq.$patientReference');
+    expect(queriedPatient, contains(patientReference));
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets('patient details opens the full maternal record', (tester) async {

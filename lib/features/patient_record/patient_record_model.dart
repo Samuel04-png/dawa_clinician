@@ -68,7 +68,7 @@ enum PatientRecordTab {
   overview('Overview'),
   children('Children'),
   pregnancy('Pregnancy & ANC'),
-  screenings('Screenings'),
+  screenings('Scans'),
   appointments('Appointments'),
   timeline('Timeline');
 
@@ -171,7 +171,7 @@ List<PatientCareItem> buildCarePlan({
       detail: 'No results are saved for this patient yet.',
       tone: CareTone.info,
       icon: Icons.assignment_outlined,
-      actionLabel: 'Screenings',
+      actionLabel: 'Scans',
       target: PatientRecordTab.screenings,
     ));
   }

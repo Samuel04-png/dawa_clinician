@@ -9,6 +9,7 @@ import '/features/child_health/presentation/patient_children_card.dart';
 import '/features/child_health/data/child_health_repository.dart';
 import '/features/patient_record/patient_record_model.dart';
 import '/features/patient_record/patient_record_shell.dart';
+import '/features/patient_record/patient_scans.dart';
 import '/features/referrals/presentation/referrals_widget.dart';
 import '/application/scheduled_encounters/scheduled_encounters_widget.dart';
 import '/components/clinical_care_ui.dart';
@@ -27,12 +28,14 @@ class PatientDetailsWidget extends StatefulWidget {
     required this.momDetails,
     this.firstEncounter,
     this.childRepository,
+    this.scansRepository,
     this.now,
   });
 
   final DocumentReference? momDetails;
   final DocumentReference? firstEncounter;
   final ChildHealthRepository? childRepository;
+  final PatientScansRepository? scansRepository;
   final DateTime Function()? now;
 
   static String routeName = 'PatientDetails';
@@ -56,8 +59,9 @@ class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
     }
   }
 
-  Future<List<_ScreeningRecord>> _loadScreenings(String patientId) async {
-    if (patientId.trim().isEmpty) {
+  Future<List<_ScreeningRecord>> _loadScreenings(List<String> patientIds) async {
+    final ids = patientIds.where((id) => id.trim().isNotEmpty).toSet().toList();
+    if (ids.isEmpty) {
       return const [];
     }
 
@@ -66,7 +70,9 @@ class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
         () => supabaseClient
             .from('cacx_screening_results')
             .select()
-            .eq('patient_id', patientId)
+            // Saved under the clinic reference (from the record) or the row
+            // id (from the Cervical module); both belong to this mother.
+            .inFilter('patient_id', ids)
             .order('created_at', ascending: false),
       );
 
@@ -137,6 +143,8 @@ class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
   }
 
   Future<List<_ScreeningRecord>>? _screeningsFuture;
+  Future<PatientScansResult>? _otherScansFuture;
+  PatientScanKind? _scanFilter;
   String? _screeningsKey;
 
   @override
@@ -177,7 +185,11 @@ class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
         final historyKey = '$patientId-$_historyRefreshKey';
         if (_screeningsKey != historyKey) {
           _screeningsKey = historyKey;
-          _screeningsFuture = _loadScreenings(patientId);
+          final ids = [patientId, patient.reference.id];
+          _screeningsFuture = _loadScreenings(ids);
+          _otherScansFuture = (widget.scansRepository ??
+                  const PatientScansRepository())
+              .load(ids);
         }
         final childrenKey = patient.reference.id;
         if (_childrenKey != childrenKey) {
@@ -424,15 +436,43 @@ class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
 
   Widget _buildScreeningWorkspace(
       MotherRecord patient, AsyncSnapshot<List<_ScreeningRecord>> history) {
-    final records = history.data ?? const <_ScreeningRecord>[];
+    return FutureBuilder<PatientScansResult>(
+      future: _otherScansFuture,
+      builder: (context, others) =>
+          _buildScansPanel(patient, history, others),
+    );
+  }
+
+  /// One history for every scan type: filter, newest first, tap to open.
+  Widget _buildScansPanel(
+      MotherRecord patient,
+      AsyncSnapshot<List<_ScreeningRecord>> history,
+      AsyncSnapshot<PatientScansResult> others) {
+    final cervical = history.data ?? const <_ScreeningRecord>[];
+    final otherScans = others.data?.scans ?? const <PatientScan>[];
+    final unavailable = others.data?.unavailable ?? const <PatientScanKind>{};
     final loading =
         history.connectionState == ConnectionState.waiting && !history.hasData;
+    final entries = <(PatientScan, _ScreeningRecord?)>[
+      for (final r in cervical) (r.asScan, r),
+      for (final s in otherScans) (s, null),
+    ]..sort((a, b) =>
+        (b.$1.at ?? DateTime(0)).compareTo(a.$1.at ?? DateTime(0)));
+    final counts = <PatientScanKind, int>{
+      for (final kind in PatientScanKind.values)
+        kind: entries.where((e) => e.$1.kind == kind).length,
+    };
+    final shown = _scanFilter == null
+        ? entries
+        : entries.where((e) => e.$1.kind == _scanFilter).toList();
+    final uid = supabaseClient.auth.currentUser?.id;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (!loading && !history.hasError && records.isNotEmpty) ...[
-        _buildLatestScreeningCard(records.first),
+      if (!loading && !history.hasError && cervical.isNotEmpty) ...[
+        _buildLatestScreeningCard(cervical.first),
         const SizedBox(height: 20),
       ],
       DawaCard(
+          key: const ValueKey('record-scans'),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Wrap(
@@ -441,16 +481,37 @@ class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text('Screening History', style: DawaTextStyles.cardTitle),
-              if (!loading && !history.hasError && records.isNotEmpty)
+              Text('Scan history', style: DawaTextStyles.cardTitle),
+              if (!loading && !history.hasError && entries.isNotEmpty)
                 Text(
-                    '${records.length} saved ${records.length == 1 ? 'screening' : 'screenings'}',
+                    '${entries.length} saved ${entries.length == 1 ? 'scan' : 'scans'}',
                     style: DawaTextStyles.secondary.copyWith(fontSize: 12)),
+              OutlinedButton.icon(
+                  onPressed: () => _openAddScreening(patient),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('New cervical screening')),
             ]),
         const SizedBox(height: 4),
-        Text('Cervical cancer · Newest first',
+        Text(
+            'Cervical, ultrasound and anemia · saved automatically when a scan is completed · newest first',
             style: DawaTextStyles.secondary.copyWith(fontSize: 12)),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
+        if (!loading && !history.hasError && entries.isNotEmpty) ...[
+          ScanKindFilter(
+              counts: counts,
+              selected: _scanFilter,
+              onSelected: (kind) => setState(() => _scanFilter = kind)),
+          const SizedBox(height: 8),
+        ],
+        if (unavailable.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+                '${unavailable.map((k) => k.label).join(' and ')} scans could not be loaded right now.',
+                key: const ValueKey('scans-partial'),
+                style: DawaTextStyles.secondary.copyWith(
+                    fontSize: 12, color: DawaTokens.statusWarningText)),
+          ),
         if (loading)
           const Padding(
               padding: EdgeInsets.all(24),
@@ -459,28 +520,54 @@ class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
           ClinicalEmptyState(
             surface: false,
             icon: Icons.cloud_off_outlined,
-            title: 'Screening history unavailable',
+            title: 'Scan history unavailable',
             message:
                 'Check your connection and try loading the saved results again.',
             actionLabel: 'Retry',
             onAction: () => setState(() => _historyRefreshKey++),
           )
-        else if (records.isEmpty)
+        else if (entries.isEmpty)
           ClinicalEmptyState(
             surface: false,
             icon: Icons.assignment_outlined,
-            title: 'No screenings yet',
-            message: 'No cervical cancer results are saved for this patient.',
+            title: 'No scans yet',
+            message:
+                'Cervical, ultrasound and anemia scans for this mother appear here as soon as they are saved.',
             actionLabel: 'Add Screening',
             onAction: () => _openAddScreening(patient),
           )
         else
-          Column(children: [
-            for (var index = 0; index < records.length; index++) ...[
-              if (index > 0) const Divider(height: 1, color: DawaTokens.border),
-              _buildHistoryRecordCard(records[index]),
-            ],
-          ]),
+          AnimatedSwitcher(
+            duration: ClinicalMotion.standard,
+            child: Column(
+                key: ValueKey('scans-${_scanFilter?.name ?? 'all'}'),
+                children: [
+                  if (shown.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                          'No ${_scanFilter!.label.toLowerCase()} scans on file.',
+                          style: DawaTextStyles.secondary),
+                    ),
+                  for (var index = 0; index < shown.length; index++) ...[
+                    if (index > 0)
+                      const Divider(height: 1, color: DawaTokens.border),
+                    PatientScanTile(
+                      scan: shown[index].$1,
+                      currentUserId: uid,
+                      onOpen: () {
+                        final cervicalRecord = shown[index].$2;
+                        if (cervicalRecord != null) {
+                          _showScreeningDetails(cervicalRecord);
+                        } else {
+                          showPatientScanDetails(context, shown[index].$1,
+                              currentUserId: uid);
+                        }
+                      },
+                    ),
+                  ],
+                ]),
+          ),
       ])),
     ]);
   }
@@ -867,6 +954,21 @@ class _ScreeningRecord {
       imagePath: map['image_path']?.toString(),
     );
   }
+
+  PatientScan get asScan => PatientScan(
+        kind: PatientScanKind.cervical,
+        id: id,
+        at: createdAt?.toLocal(),
+        headline: primaryResultOrFallback,
+        status: statusLabel,
+        tone: switch (riskLevel.toLowerCase()) {
+          'high' => PatientScanTone.alert,
+          'medium' || 'moderate' => PatientScanTone.watch,
+          'low' || 'normal' => PatientScanTone.good,
+          _ => PatientScanTone.neutral,
+        },
+        source: sourceLabel,
+      );
 
   String get primaryResultOrFallback =>
       primaryResult?.trim().isNotEmpty == true ? primaryResult! : 'Unknown';
