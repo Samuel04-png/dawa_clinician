@@ -1,3 +1,4 @@
+import '/components/clinical_care_ui.dart';
 import '/services/clinical_offline_store.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -481,6 +482,10 @@ class _HemonixAppState extends State<HemonixApp> {
             onPressed: _canAnalyze ? _analyze : null,
             icon: const Icon(Icons.biotech_outlined, size: 18),
             label: Text(_busy ? 'Screening image…' : 'Start anemia screening')),
+        if (_scanStage != null) ...[
+          const SizedBox(height: 12),
+          ScanStatusChip(stage: _scanStage!),
+        ],
         if (_busy)
           Padding(
               padding: EdgeInsets.only(top: 12),
@@ -514,6 +519,16 @@ class _HemonixAppState extends State<HemonixApp> {
                         child: const Text('Retry screening')),
                   ])),
       ]));
+
+  /// Shared status label. A failed run keeps its Retry screening button.
+  ScanStage? get _scanStage {
+    if (_image == null) return null;
+    if (_busy) return _analysingOnline ? ScanStage.uploading : ScanStage.analysing;
+    if (_saving) return ScanStage.uploading;
+    if (_error != null) return ScanStage.failed;
+    if (_result != null) return ScanStage.ready;
+    return ScanStage.captured;
+  }
 
   Widget _preparedItem(bool ready, String label) =>
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -615,11 +630,11 @@ class _HemonixAppState extends State<HemonixApp> {
           Text(
               ClinicalOfflineStore.offline
                   ? 'No anemia patients downloaded for this account'
-                  : 'No patients available for Anemia screening',
+                  : 'No anemia patients assigned to you yet',
               style: DawaTextStyles.cardTitle),
           const SizedBox(height: 6),
           Text(
-              'Your anemia patient list comes from clinician and clinic assignments. If it is empty while online, those assignments need to be configured before patients can be downloaded for offline use.',
+              'Anemia patients are assigned by an admin, so only mothers assigned to you appear here. Ask your clinic admin to assign the mothers you screen. Once assigned, they also download for offline use.',
               style: DawaTextStyles.secondary),
           const SizedBox(height: 12),
           Align(

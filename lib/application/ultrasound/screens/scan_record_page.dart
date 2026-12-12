@@ -1,3 +1,4 @@
+import '/components/clinical_care_ui.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -209,11 +210,27 @@ class _ScanRecordPageState extends State<ScanRecordPage>
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: _buildBody(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_scanStage != null) ...[
+                ScanStatusChip(stage: _scanStage!, onRetry: _startScan),
+                const SizedBox(height: 16),
+              ],
+              Expanded(child: _buildBody()),
+            ],
+          ),
         ),
       ),
     );
   }
+
+  ScanStage? get _scanStage => switch (_state) {
+        _ScanState.importing || _ScanState.review => ScanStage.captured,
+        _ScanState.saving => ScanStage.uploading,
+        _ScanState.noFiles => ScanStage.failed,
+        _ => null,
+      };
 
   Widget _buildBody() {
     return switch (_state) {

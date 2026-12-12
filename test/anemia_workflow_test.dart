@@ -332,7 +332,7 @@ void main() {
   testWidgets('anemia empty patient state opens the registry', (tester) async {
     final repository = _Repository()..patients.clear();
     await pumpWorkspace(tester, _Hub(), repository);
-    expect(find.text('No patients available for Anemia screening'),
+    expect(find.text('No anemia patients assigned to you yet'),
         findsOneWidget);
     await capture(tester, 'empty-patients-desktop');
     await tapVisible(tester, find.text('Open Patients'));

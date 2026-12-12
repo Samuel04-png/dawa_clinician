@@ -318,3 +318,130 @@ void showClinicalProblem(BuildContext context, String message) {
       ]),
     ));
 }
+
+/// Where a screening is on its way from the device to the record.
+enum ScanStage { captured, queued, uploading, analysing, ready, failed }
+
+extension ScanStageCopy on ScanStage {
+  String get label => switch (this) {
+        ScanStage.captured => 'Captured',
+        ScanStage.queued => 'Queued',
+        ScanStage.uploading => 'Uploading',
+        ScanStage.analysing => 'Analysing',
+        ScanStage.ready => 'Ready',
+        ScanStage.failed => 'Failed',
+      };
+
+  String get hint => switch (this) {
+        ScanStage.captured => 'Image taken. Check it, then analyse.',
+        ScanStage.queued => 'Saved on this device. Sends when online.',
+        ScanStage.uploading => 'Sending to the device or server…',
+        ScanStage.analysing => 'Reading the image. Keep this screen open.',
+        ScanStage.ready => 'Result ready to review.',
+        ScanStage.failed => 'Didn’t finish. You can try again.',
+      };
+
+  bool get busy => this == ScanStage.uploading || this == ScanStage.analysing;
+}
+
+/// One status line for Ultrasound, Cervical and Anemia: a coloured chip, a
+/// five-step track and, when it failed, a Try again button.
+class ScanStatusChip extends StatelessWidget {
+  const ScanStatusChip({super.key, required this.stage, this.onRetry});
+
+  final ScanStage stage;
+  final VoidCallback? onRetry;
+
+  static const _order = [
+    ScanStage.captured,
+    ScanStage.queued,
+    ScanStage.uploading,
+    ScanStage.analysing,
+    ScanStage.ready,
+  ];
+
+  (Color fg, Color bg) get _tone => switch (stage) {
+        ScanStage.ready => (DawaTokens.statusSuccessText, DawaTokens.statusSuccessBg),
+        ScanStage.failed => (DawaTokens.statusDangerText, DawaTokens.statusDangerBg),
+        ScanStage.queued => (DawaTokens.statusWarningText, DawaTokens.statusWarningBg),
+        _ => (DawaTokens.brandPrimary, DawaTokens.brandPrimaryPale),
+      };
+
+  IconData get _icon => switch (stage) {
+        ScanStage.captured => Icons.photo_camera_outlined,
+        ScanStage.queued => Icons.schedule_rounded,
+        ScanStage.uploading => Icons.cloud_upload_outlined,
+        ScanStage.analysing => Icons.manage_search_rounded,
+        ScanStage.ready => Icons.check_circle_rounded,
+        ScanStage.failed => Icons.error_outline_rounded,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final (fg, bg) = _tone;
+    final reached = stage == ScanStage.failed ? -1 : _order.indexOf(stage);
+    return Semantics(
+      liveRegion: true,
+      label: 'Scan status: ${stage.label}. ${stage.hint}',
+      child: ExcludeSemantics(
+        child: Wrap(
+          key: ValueKey('scan-status-${stage.name}'),
+          spacing: 10,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            AnimatedContainer(
+              duration: ClinicalMotion.standard,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (stage.busy)
+                  SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+                  )
+                else
+                  Icon(_icon, size: 14, color: fg),
+                const SizedBox(width: 6),
+                Text(stage.label,
+                    style: DawaTextStyles.secondary.copyWith(
+                        color: fg, fontWeight: FontWeight.w700, fontSize: 12)),
+              ]),
+            ),
+            if (reached >= 0)
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                for (var i = 0; i < _order.length; i++)
+                  AnimatedContainer(
+                    duration: ClinicalMotion.standard,
+                    margin: const EdgeInsets.only(right: 3),
+                    width: i == reached ? 16 : 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: i <= reached ? fg : DawaTokens.border,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+              ]),
+            Text(stage.hint,
+                style: DawaTextStyles.secondary
+                    .copyWith(fontSize: 12, color: DawaTokens.textSecondary)),
+            if (stage == ScanStage.failed && onRetry != null)
+              TextButton.icon(
+                key: const ValueKey('scan-status-retry'),
+                onPressed: () {
+                  ClinicalFeedback.tap();
+                  onRetry!();
+                },
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('Try again'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
