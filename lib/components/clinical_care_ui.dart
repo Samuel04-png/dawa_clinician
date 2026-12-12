@@ -296,7 +296,18 @@ void showClinicalSaved(BuildContext context, String message) {
       behavior: SnackBarBehavior.floating,
       backgroundColor: const Color(0xFF0F2E1C),
       content: Row(children: [
-        const Icon(Icons.check_circle_rounded, color: Color(0xFF4ADE80), size: 20),
+        // The check pops in so a nurse sees the save landed at a glance.
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: MediaQuery.maybeDisableAnimationsOf(context) == true
+              ? Duration.zero
+              : const Duration(milliseconds: 420),
+          curve: Curves.easeOutBack,
+          builder: (context, t, child) =>
+              Transform.scale(scale: t, child: child),
+          child: const Icon(Icons.check_circle_rounded,
+              color: Color(0xFF4ADE80), size: 20),
+        ),
         const SizedBox(width: 10),
         Expanded(child: Text(message)),
       ]),

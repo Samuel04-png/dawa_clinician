@@ -30,6 +30,21 @@ No packages added. Haptics only, with no sounds.
   with a QR code, SMS text, Copy and Open SMS. It creates nothing on the server.
 - Readable record ids on Home, the list and the record.
 
+### Scans, offline and forms (added 12 Dec)
+- **Scan status labels** (`ScanStatusChip` in `clinical_care_ui.dart`): **Captured → Queued → Uploading →
+  Analysing → Ready**, or **Failed** with Try again. Each has a colour, a five-step track and a one-line hint,
+  and screen readers hear it. Ultrasound, Cervical and Anemia read the chip from flags they already had, so
+  the flows themselves are unchanged.
+- **Offline banner**: "You’re offline. Patients saved on this device still open, and new results wait here until
+  you’re back online." It also says "3 results are waiting to send." The count is a read-only look at the outbox.
+- **Cervical outcomes** no longer say "Supabase" or "Inference". For example: "Result ready and saved to the
+  patient record", "Saved on this device. It will send when you’re back online."
+- **Form errors** say what to do, with the same limits. For example: "Use 10 digits, like 0971 234 567." and
+  "Weight looks off. Enter 0.5 to 30 kg (check the scale shows kg, not grams)."
+- **Anemia empty state**: "No anemia patients assigned to you yet. Anemia patients are assigned by an admin…
+  Ask your clinic admin to assign the mothers you screen." The RLS is unchanged.
+- **Sidebar**: a brand bar grows in beside the current page.
+
 ### Feel
 - `ClinicalFeedback` provides haptics on rows, filters, tabs, actions and saves. It is on by default,
   with a **Haptic feedback** switch in Settings.
@@ -54,7 +69,8 @@ No packages added. Haptics only, with no sounds.
 ## Before / after
 `Dawa_work/phase2_before/clin-*.png` vs `Dawa_work/phase2_after/clin-*.png`, captured with the same
 script. Side by side (old on top) in `Dawa_work/phase2_compare/`:
-`clin-patients.png`, `clin-mother.png`, `clin-mother-timeline.png`, `clin-home.png`, `clin-settings.png`.
+`clin-patients.png`, `clin-mother.png`, `clin-mother-timeline.png`, `clin-home.png`, `clin-settings.png`,
+`clin-anemia.png`, `clin-cacx.png`, `clin-ultrasound.png`.
 
 ## Assets
 | Asset | Source | Licence |
@@ -65,7 +81,7 @@ script. Side by side (old on top) in `Dawa_work/phase2_compare/`:
 No Lottie files or sounds were added to the clinician app.
 
 ## Tests
-- `flutter test`: 709 pass, 11 fail. The same 11 fail on the base commit; I compared the lists test by
+- `flutter test`: 711 pass, 11 fail. The same 11 fail on the base commit; I compared the lists test by
   test, so none are new.
 - Updated tests for the new layout and copy:
   - `patient_pages_audit_test.dart`: open the Screenings tab, "Record visit", short id
@@ -75,17 +91,18 @@ No Lottie files or sounds were added to the clinician app.
   - short codes
   - the shell with DawaMom data, without DawaMom data, and on a phone
   - `ClinicalFeedback`
+- New `test/scan_status_chip_test.dart`: every stage at 320 px, and Try again on Failed only.
+- Copy updated in `offline_status_banner_test.dart`, `anemia_workflow_test.dart` and `cacx_device_connection_test.dart`.
 
 ## Needs human review
 - **Invite link**: `dawaMomInviteLink` is `https://dawa-health.com/`. Confirm the real download link.
 - **Print**: a mother's record has no print feature yet, so the button is left out (child cards
   already print).
 - **"Last recorded by"** only covers vaccine doses. Screening rows don't store who recorded them.
-- **Anemia list (G8)**: it is empty because `list_anemia_patients` returns only patients in
-  `anemia_patient_access` for the signed-in clinician. That is server authorization (RLS / security
-  definer), so per the brief I did not change it. The existing empty state already explains this.
-  An admin needs to assign patients.
+- **Anemia list (G8)**: still empty until an admin assigns patients in `anemia_patient_access`. The empty state now says so.
 - **Pending reviews** on Home still shows "—". No shared review queue exists, so I left it honest.
 - The 3-column record layout was checked at 1280 px. The right-hand timeline column needs 1180 px of
   content width, so it shows on wider screens. A tablet check is still to do.
 - Haptics on a real device (web has none).
+- Scan chips were checked by widget test and screenshot. The live Uploading/Analysing states need a real
+  Dawa device or scanner.

@@ -114,7 +114,7 @@ class _ChildHealthWidgetState extends State<ChildHealthWidget> {
     if (saved && mounted) {
       _reload();
       _toast(
-          'Dose recorded. It will appear in the mother’s DawaMom card after sync.');
+          'Dose recorded · syncing to the mother’s DawaMom card.');
       await _offerVisitAttended(record);
     }
   }
