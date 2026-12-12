@@ -194,22 +194,45 @@ Future<String?> showAddChildDialog(
           _AddChildDialog(repository: repository, motherId: motherId),
     );
 
+/// Corrects birth details the clinic recorded. Returns true when saved.
+Future<bool> showCorrectBirthDialog(
+  BuildContext context, {
+  required ChildHealthRepository repository,
+  required ChildProfile child,
+}) async =>
+    await showDialog<String>(
+      context: context,
+      builder: (_) => _AddChildDialog(
+          repository: repository, motherId: child.motherId, editing: child),
+    ) !=
+    null;
+
 class _AddChildDialog extends StatefulWidget {
-  const _AddChildDialog({required this.repository, required this.motherId});
+  const _AddChildDialog(
+      {required this.repository, required this.motherId, this.editing});
 
   final ChildHealthRepository repository;
   final String motherId;
+
+  /// When set, the form corrects this child's details and asks for a reason.
+  final ChildProfile? editing;
 
   @override
   State<_AddChildDialog> createState() => _AddChildDialogState();
 }
 
 class _AddChildDialogState extends State<_AddChildDialog> {
-  final _name = TextEditingController();
-  final _weight = TextEditingController();
-  final _length = TextEditingController();
-  ChildSex? _sex;
-  DateTime? _dob;
+  late final _name = TextEditingController(text: widget.editing?.name);
+  late final _weight = TextEditingController(
+      text: widget.editing?.birthWeightKg?.toStringAsFixed(2));
+  late final _length = TextEditingController(
+      text: widget.editing?.birthLengthCm?.toStringAsFixed(1));
+  late final _place = TextEditingController(text: widget.editing?.placeOfBirth);
+  final _reason = TextEditingController();
+  late ChildSex? _sex = widget.editing?.sex;
+  late DateTime? _dob = widget.editing?.dateOfBirth;
+
+  bool get _correcting => widget.editing != null;
   bool _saving = false;
   String? _confirmedUnusual;
   String? _error;
@@ -219,6 +242,8 @@ class _AddChildDialogState extends State<_AddChildDialog> {
     _name.dispose();
     _weight.dispose();
     _length.dispose();
+    _place.dispose();
+    _reason.dispose();
     super.dispose();
   }
 
@@ -237,7 +262,9 @@ class _AddChildDialogState extends State<_AddChildDialog> {
                     : (_length.text.trim().isNotEmpty &&
                             (length == null || length < 20 || length > 65))
                         ? 'Birth length must be between 20 and 65 cm.'
-                        : null;
+                        : _correcting && _reason.text.trim().length < 5
+                            ? 'Say why the details are being corrected (at least 5 characters).'
+                            : null;
     if (problem != null) return setState(() => _error = problem);
     final unusual = [
       if (weight != null && (weight < 1.0 || weight > 5.5))
@@ -250,7 +277,7 @@ class _AddChildDialogState extends State<_AddChildDialog> {
         _confirmedUnusual = unusual.join();
         _error =
             'Birth ${unusual.join(' and ')} is unusual. Check the value on the card. '
-            'If it is right, tap Add child again to save it.';
+            'If it is right, tap ${_correcting ? 'Save correction' : 'Add child'} again to save it.';
       });
     }
     setState(() {
@@ -258,14 +285,25 @@ class _AddChildDialogState extends State<_AddChildDialog> {
       _error = null;
     });
     try {
-      final id = await widget.repository.createChild(
-        motherId: widget.motherId,
-        name: _name.text,
-        sex: _sex!,
-        dateOfBirth: _dob!,
-        birthWeightKg: weight,
-        birthLengthCm: length,
-      );
+      final id = _correcting
+          ? await widget.repository.correctBirthDetails(
+              childId: widget.editing!.id,
+              name: _name.text,
+              sex: _sex!,
+              dateOfBirth: _dob!,
+              birthWeightKg: weight,
+              birthLengthCm: length,
+              placeOfBirth: _place.text.trim().isEmpty ? null : _place.text.trim(),
+              reason: _reason.text,
+            )
+          : await widget.repository.createChild(
+              motherId: widget.motherId,
+              name: _name.text,
+              sex: _sex!,
+              dateOfBirth: _dob!,
+              birthWeightKg: weight,
+              birthLengthCm: length,
+            );
       if (mounted) Navigator.of(context).pop(id);
     } on ChildHealthException catch (error) {
       if (mounted)
@@ -280,11 +318,13 @@ class _AddChildDialogState extends State<_AddChildDialog> {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     return _FormDialog(
-      title: 'Add child',
-      subtitle: 'Children under five on this mother’s record.',
+      title: _correcting ? 'Correct birth details' : 'Add child',
+      subtitle: _correcting
+          ? 'The change is saved with your name and the reason, and updates the mother’s DawaMom card.'
+          : 'Children under five on this mother’s record.',
       error: _error,
       saving: _saving,
-      saveLabel: 'Add child',
+      saveLabel: _correcting ? 'Save correction' : 'Add child',
       onSave: _save,
       children: [
         TextField(
@@ -336,6 +376,27 @@ class _AddChildDialogState extends State<_AddChildDialog> {
             ),
           ),
         ]),
+        if (_correcting) ...[
+          const SizedBox(height: 14),
+          TextField(
+            key: const ValueKey('correct-birth-place'),
+            controller: _place,
+            decoration: const InputDecoration(
+                labelText: 'Place of birth', helperText: 'Optional'),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            key: const ValueKey('correct-birth-reason'),
+            controller: _reason,
+            maxLength: 500,
+            minLines: 2,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Reason for the correction',
+              hintText: 'For example: date copied wrongly from the under-five card',
+            ),
+          ),
+        ],
       ],
     );
   }

@@ -55,6 +55,8 @@ class _ChildHealthWidgetState extends State<ChildHealthWidget> {
   late final ChildHealthRepository _repository =
       widget.repository ?? ChildHealthRepository();
   late Future<(ChildHealthRecord, WhoGrowthReference)> _data = _load();
+  late Future<List<BirthCorrection>> _corrections =
+      _repository.loadBirthCorrections(widget.childId!);
   int _tab = 0;
   GrowthIndicator _chart = GrowthIndicator.weightForAge;
   WhoGrowthReference? _reference;
@@ -87,7 +89,17 @@ class _ChildHealthWidgetState extends State<ChildHealthWidget> {
 
   void _reload() => setState(() {
         _data = _load();
+        _corrections = _repository.loadBirthCorrections(widget.childId!);
       });
+
+  Future<void> _correctBirth(ChildHealthRecord record) async {
+    final saved = await showCorrectBirthDialog(context,
+        repository: _repository, child: record.child);
+    if (saved && mounted) {
+      _reload();
+      _toast('Birth details corrected. The mother’s DawaMom card updates after sync.');
+    }
+  }
 
   Future<void> _recordDose(ChildHealthRecord record,
       {VaccineScheduleEntry? dose}) async {
@@ -255,7 +267,12 @@ class _ChildHealthWidgetState extends State<ChildHealthWidget> {
             final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
             final padding = size.maxWidth < 600 ? 16.0 : 24.0;
             final columns = size.maxWidth - padding * 2 >= 760 && !largeText;
-            final profile = _ProfileCard(record: record, reference: reference);
+            final profile = _ProfileCard(
+              record: record,
+              reference: reference,
+              corrections: _corrections,
+              onCorrect: () => _correctBirth(record),
+            );
             final workspace = Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -404,10 +421,17 @@ class _ChildHealthWidgetState extends State<ChildHealthWidget> {
 }
 
 class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({required this.record, required this.reference});
+  const _ProfileCard({
+    required this.record,
+    required this.reference,
+    required this.corrections,
+    required this.onCorrect,
+  });
 
   final ChildHealthRecord record;
   final WhoGrowthReference reference;
+  final Future<List<BirthCorrection>> corrections;
+  final VoidCallback onCorrect;
 
   @override
   Widget build(BuildContext context) {
@@ -499,6 +523,44 @@ class _ProfileCard extends StatelessWidget {
               '${dateTimeFormat('d MMM y', child.dateOfBirth)}'
                   '${birth.isEmpty ? '' : '\n${birth.join(' · ')}'}',
               Icons.cake_outlined),
+          Padding(
+            padding: const EdgeInsets.only(left: 28),
+            child: child.fromDawaMom
+                ? Text(
+                    'Entered by the mother. She corrects these in DawaMom: Track, Baby, Birth details.',
+                    key: const ValueKey('child-birth-mother-owned'),
+                    style: DawaTextStyles.secondary.copyWith(fontSize: 12),
+                  )
+                : Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: const ValueKey('child-correct-birth'),
+                      style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(0, 40)),
+                      onPressed: onCorrect,
+                      icon: const Icon(Icons.edit_outlined, size: 16),
+                      label: const Text('Correct birth details'),
+                    ),
+                  ),
+          ),
+          FutureBuilder<List<BirthCorrection>>(
+            future: corrections,
+            builder: (context, snapshot) {
+              final list = snapshot.data ?? const <BirthCorrection>[];
+              if (list.isEmpty) return const SizedBox.shrink();
+              return _field(
+                list.length == 1 ? 'Correction' : 'Corrections (${list.length})',
+                [
+                  for (final c in list.take(3))
+                    '${dateTimeFormat('d MMM y', c.at)}${c.byName == null ? '' : ' · ${c.byName}'}\n'
+                        '${c.changes.join('; ')}\nReason: ${c.reason}',
+                ].join('\n\n'),
+                Icons.history_rounded,
+                key: const ValueKey('child-birth-corrections'),
+              );
+            },
+          ),
           if (child.childHealthId != null)
             _field('Child Health ID', child.childHealthId!,
                 Icons.qr_code_2_outlined),

@@ -375,6 +375,45 @@ class ChildHealthRepository {
     });
   }
 
+  /// Corrects birth details the clinic recorded, with a reason. The change
+  /// and the reason are kept in child_birth_corrections and sync to DawaMom.
+  Future<String> correctBirthDetails({
+    required String childId,
+    required String name,
+    required ChildSex sex,
+    required DateTime dateOfBirth,
+    double? birthWeightKg,
+    double? birthLengthCm,
+    String? placeOfBirth,
+    required String reason,
+  }) =>
+      _rpc('correct_child_birth_details', {
+        'p_child_id': childId,
+        'p_name': name.trim(),
+        'p_sex': sex.name,
+        'p_date_of_birth': dateId(dateOfBirth),
+        'p_birth_weight_kg': birthWeightKg,
+        'p_birth_length_cm': birthLengthCm,
+        'p_place_of_birth': placeOfBirth,
+        'p_reason': reason.trim(),
+      });
+
+  /// Past corrections, newest first. Empty until migration 202612120001 is
+  /// applied, so the child record still opens before it is deployed.
+  Future<List<BirthCorrection>> loadBirthCorrections(String childId) async {
+    try {
+      final rows = _rows(await _request(() => _client
+          .from('child_birth_corrections')
+          .select('created_at,reason,previous,corrected,corrected_by_name')
+          .eq('child_id', childId)
+          .order('created_at', ascending: false)));
+      return rows.map(BirthCorrection.fromMap).whereType<BirthCorrection>().toList();
+    } on PostgrestException catch (error) {
+      if (error.code == '42P01' || error.code == 'PGRST205') return const [];
+      throw ChildHealthException(messageFor(error));
+    }
+  }
+
   Future<String> _rpc(String name, Map<String, dynamic> params) async {
     try {
       final result = await _request(() => _client.rpc(name, params: params));
@@ -515,6 +554,66 @@ class MeasurementDraft {
       return 'Head circumference must be between 20 and 60 cm.';
     }
     return null;
+  }
+}
+
+/// One saved correction of a child's birth details.
+@immutable
+class BirthCorrection {
+  const BirthCorrection({
+    required this.at,
+    required this.reason,
+    required this.changes,
+    this.byName,
+  });
+
+  final DateTime at;
+  final String reason;
+  final String? byName;
+
+  /// What changed, e.g. "Date of birth 1 Nov 2026 → 30 Oct 2026".
+  final List<String> changes;
+
+  static BirthCorrection? fromMap(Map<String, dynamic> row) {
+    final at = DateTime.tryParse(row['created_at']?.toString() ?? '');
+    final before = row['previous'], after = row['corrected'];
+    if (at == null || before is! Map || after is! Map) return null;
+    String show(String key, Object? value) {
+      if (value == null || value.toString().isEmpty) return 'blank';
+      final date = key == 'date_of_birth' ? DateTime.tryParse('$value') : null;
+      if (date != null) {
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        return '${date.day} ${months[date.month - 1]} ${date.year}';
+      }
+      return switch (key) {
+        'sex' => value == 'female' ? 'girl' : 'boy',
+        'birth_weight_kg' => '$value kg',
+        'birth_length_cm' => '$value cm',
+        _ => value.toString(),
+      };
+    }
+
+    const labels = {
+      'name': 'Name',
+      'sex': 'Sex',
+      'date_of_birth': 'Date of birth',
+      'birth_weight_kg': 'Birth weight',
+      'birth_length_cm': 'Birth length',
+      'place_of_birth': 'Place of birth',
+    };
+    bool same(Object? a, Object? b) =>
+        a?.toString() == b?.toString() ||
+        (num.tryParse('$a') != null && num.tryParse('$a') == num.tryParse('$b'));
+    return BirthCorrection(
+      at: at.toLocal(),
+      reason: row['reason']?.toString() ?? '',
+      byName: row['corrected_by_name']?.toString(),
+      changes: [
+        for (final MapEntry(:key, value: label) in labels.entries)
+          if (!same(before[key], after[key]))
+            '$label ${show(key, before[key])} → ${show(key, after[key])}',
+      ],
+    );
   }
 }
 
