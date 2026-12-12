@@ -66,10 +66,10 @@ class PatientScan {
 
   static PatientScanTone _toneFor(String level) {
     final l = level.toLowerCase();
-    if (l.contains('high') || l.contains('severe') || l.contains('abnormal') || l.contains('positive')) {
+    if (l.contains('high') || l.contains('urgent') || l.contains('severe') || l.contains('abnormal') || l.contains('positive')) {
       return PatientScanTone.alert;
     }
-    if (l.contains('medium') || l.contains('moderate') || l.contains('mild') || l.contains('watch')) {
+    if (l.contains('medium') || l.contains('monitor') || l.contains('moderate') || l.contains('mild') || l.contains('watch')) {
       return PatientScanTone.watch;
     }
     if (l.contains('low') || l.contains('normal') || l.contains('negative') || l.contains('non')) {
