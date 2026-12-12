@@ -373,19 +373,10 @@ class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              DawaAvatarCircle(name: patient.name, size: 44),
-              const SizedBox(width: 12),
-              Expanded(
-                  child: Semantics(
-                      header: true,
-                      child: Text(
-                        patient.name.trim().isEmpty
-                            ? 'Unnamed patient'
-                            : patient.name,
-                        style: DawaTextStyles.cardTitle.copyWith(fontSize: 20),
-                      ))),
-            ]),
+            // The header already names her; this card holds the details.
+            Semantics(
+                header: true,
+                child: Text('Details', style: DawaTextStyles.cardTitle)),
             const SizedBox(height: 12),
             Row(children: [
               Expanded(

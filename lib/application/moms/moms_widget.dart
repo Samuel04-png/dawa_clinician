@@ -530,7 +530,8 @@ class RegistryPatientRow extends StatelessWidget {
                   style: DashboardStyles.secondary),
               if (patient.identifier.isNotEmpty) ...[
                 const SizedBox(height: 2),
-                Text('ID ${patient.identifier}',
+                Text(
+                    'ID ${readableRecordId(patient.identifier, patient.id, fromApp: patient.imported)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: DashboardStyles.secondary),

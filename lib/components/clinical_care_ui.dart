@@ -120,6 +120,14 @@ String shortRecordCode(String id, {bool fromApp = false}) {
   return '${fromApp ? 'DM' : 'CL'}-${tail.toUpperCase()}';
 }
 
+/// The identifier staff see: the clinic's own patient ID when it is short
+/// enough to read aloud, otherwise a short code. Never a raw database id.
+String readableRecordId(String identifier, String id, {bool fromApp = false}) {
+  final value = identifier.trim();
+  if (value.isNotEmpty && value.length <= 18) return value;
+  return shortRecordCode(value.isNotEmpty ? value : id, fromApp: fromApp);
+}
+
 /// Initials in a soft circle.
 class ClinicalAvatar extends StatelessWidget {
   const ClinicalAvatar({super.key, required this.name, this.size = 40, this.fromApp = false});

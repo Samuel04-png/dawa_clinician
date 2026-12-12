@@ -1,3 +1,4 @@
+import '/components/clinical_care_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -530,7 +531,7 @@ class DashboardPatientRow extends StatelessWidget {
                       Text(
                           [
                             if (patient.identifier.isNotEmpty)
-                              'ID ${patient.identifier}',
+                              'ID ${readableRecordId(patient.identifier, patient.id, fromApp: patient.imported)}',
                             if (patient.imported) 'On DawaMom',
                             if (patient.identifier.isEmpty && !patient.imported)
                               'Clinic record',
