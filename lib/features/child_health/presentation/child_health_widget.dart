@@ -527,7 +527,6 @@ class _ProfileCard extends StatelessWidget {
       );
 }
 
-
 // ---------------------------------------------------------------------------
 // Immunisation
 // ---------------------------------------------------------------------------
@@ -873,17 +872,26 @@ class _VisitRow extends StatelessWidget {
         .map((d) => d.record!.dateGiven)
         .toList()
       ..sort();
+    String labels(VaccineDoseStatus status) => group.doses
+        .where((d) => d.status == status)
+        .map((d) => d.entry.doseLabel)
+        .join(', ');
+    final givenNames = labels(VaccineDoseStatus.given);
+    final closedNames = labels(VaccineDoseStatus.windowPassed);
     final summary = switch (state) {
-      _VisitState.done => given.isEmpty
-          ? names
-          : '$names · given ${dateTimeFormat('d MMM y', given.last)}',
+      // Only doses actually given are named as given; a dose whose window
+      // closed is said so, never shown as given.
+      _VisitState.done => [
+          if (givenNames.isNotEmpty)
+            '$givenNames · given ${dateTimeFormat('d MMM y', given.last)}'
+          else
+            names,
+          if (closedNames.isNotEmpty) 'window closed: $closedNames',
+        ].join(' · '),
       _VisitState.late => [
-          'Late: ${group.doses.where((d) => d.status == VaccineDoseStatus.overdue).map((d) => d.entry.doseLabel).join(', ')}',
-          if (group.doses.any((d) => d.status == VaccineDoseStatus.given))
-            'others given',
-          if (group.doses
-              .any((d) => d.status == VaccineDoseStatus.windowPassed))
-            'window closed: ${group.doses.where((d) => d.status == VaccineDoseStatus.windowPassed).map((d) => d.entry.doseLabel).join(', ')}',
+          'Late: ${labels(VaccineDoseStatus.overdue)}',
+          if (givenNames.isNotEmpty) 'given: $givenNames',
+          if (closedNames.isNotEmpty) 'window closed: $closedNames',
         ].join(' · '),
       _VisitState.today => 'Due today',
       _VisitState.upcoming =>

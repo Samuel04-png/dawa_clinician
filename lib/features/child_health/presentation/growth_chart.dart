@@ -93,11 +93,17 @@ class GrowthChart extends StatelessWidget {
 
   _ChartAxis _ageAxis() {
     const daysPerMonth = 30.4375;
-    final lastAge = points.isEmpty ? 0.0 : points.map((p) => p.$1).reduce(math.max);
+    final lastAge =
+        points.isEmpty ? 0.0 : points.map((p) => p.$1).reduce(math.max);
     // Show the child's span with some room ahead, in whole quarters, max 60 months.
-    final monthsShown = (((lastAge / daysPerMonth) + 3) / 3).ceil().clamp(2, 20) * 3;
+    final monthsShown =
+        (((lastAge / daysPerMonth) + 3) / 3).ceil().clamp(2, 20) * 3;
     final maxDays = math.min(1856.0, monthsShown * daysPerMonth);
-    final monthStep = monthsShown <= 12 ? 3 : monthsShown <= 24 ? 6 : 12;
+    final monthStep = monthsShown <= 12
+        ? 3
+        : monthsShown <= 24
+            ? 6
+            : 12;
     return _ChartAxis(
       min: 0,
       max: maxDays,
@@ -128,9 +134,12 @@ class GrowthChart extends StatelessWidget {
       max: high,
       step: 0.5,
       ticks: [
-        for (var x = firstTick; x <= high + 1e-9; x += tickStep) (x, x.toStringAsFixed(0)),
+        for (var x = firstTick; x <= high + 1e-9; x += tickStep)
+          (x, x.toStringAsFixed(0)),
       ],
-      title: indicator == GrowthIndicator.weightForHeight ? 'height in cm' : 'length in cm',
+      title: indicator == GrowthIndicator.weightForHeight
+          ? 'height in cm'
+          : 'length in cm',
     );
   }
 }
@@ -208,7 +217,8 @@ class _GrowthChartPainter extends CustomPainter {
       final p = at(0, y);
       canvas.drawLine(Offset(plot.left, p.dy), Offset(plot.right, p.dy), grid);
       _text(canvas, y.toStringAsFixed(maxY - minY < 10 ? 1 : 0),
-          Offset(plot.left - 6, p.dy), align: TextAlign.right);
+          Offset(plot.left - 6, p.dy),
+          align: TextAlign.right);
     }
     for (final (x, label) in axis.ticks) {
       final p = at(x, minY);
@@ -222,7 +232,9 @@ class _GrowthChartPainter extends CustomPainter {
         align: TextAlign.right);
 
     // Healthy band between −2 and +2 SD.
-    final band = Path()..moveTo(at(sd2.first.$1, sd2.first.$2).dx, at(sd2.first.$1, sd2.first.$2).dy);
+    final band = Path()
+      ..moveTo(
+          at(sd2.first.$1, sd2.first.$2).dx, at(sd2.first.$1, sd2.first.$2).dy);
     for (final p in sd2) {
       final o = at(p.$1, p.$2);
       band.lineTo(o.dx, o.dy);
@@ -236,7 +248,8 @@ class _GrowthChartPainter extends CustomPainter {
     canvas.clipRect(plot);
     canvas.drawPath(band, Paint()..color = palette.band);
 
-    void curve(List<(double, double)> line, Color color, double width, {bool dashed = false}) {
+    void curve(List<(double, double)> line, Color color, double width,
+        {bool dashed = false}) {
       final paint = Paint()
         ..color = color
         ..strokeWidth = width
@@ -257,7 +270,8 @@ class _GrowthChartPainter extends CustomPainter {
       }
       for (final metric in path.computeMetrics()) {
         for (var d = 0.0; d < metric.length; d += 9) {
-          canvas.drawPath(metric.extractPath(d, math.min(d + 5, metric.length)), paint);
+          canvas.drawPath(
+              metric.extractPath(d, math.min(d + 5, metric.length)), paint);
         }
       }
     }
@@ -291,7 +305,8 @@ class _GrowthChartPainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _text(Canvas canvas, String text, Offset anchor, {TextAlign align = TextAlign.left}) {
+  void _text(Canvas canvas, String text, Offset anchor,
+      {TextAlign align = TextAlign.left}) {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
@@ -322,7 +337,8 @@ class _GrowthChartPainter extends CustomPainter {
 
 /// A short legend row used under the chart in both apps.
 class GrowthChartLegend extends StatelessWidget {
-  const GrowthChartLegend({super.key, required this.palette, required this.style});
+  const GrowthChartLegend(
+      {super.key, required this.palette, required this.style});
 
   final GrowthChartPalette palette;
   final TextStyle style;
@@ -380,11 +396,14 @@ String growthChartTitle(GrowthIndicator indicator) => switch (indicator) {
   return switch (indicator) {
     GrowthIndicator.weightForAge => weight == null ? null : (age, weight),
     GrowthIndicator.lengthHeightForAge => length == null ? null : (age, length),
-    GrowthIndicator.headCircumferenceForAge => measurement.headCircumferenceCm == null
-        ? null
-        : (age, measurement.headCircumferenceCm!),
-    GrowthIndicator.bmiForAge => assessment.bmi == null ? null : (age, assessment.bmi!),
-    GrowthIndicator.weightForLength || GrowthIndicator.weightForHeight =>
+    GrowthIndicator.headCircumferenceForAge =>
+      measurement.headCircumferenceCm == null
+          ? null
+          : (age, measurement.headCircumferenceCm!),
+    GrowthIndicator.bmiForAge =>
+      assessment.bmi == null ? null : (age, assessment.bmi!),
+    GrowthIndicator.weightForLength ||
+    GrowthIndicator.weightForHeight =>
       weight == null || length == null || assessment.whzIndicator != indicator
           ? null
           : (length, weight),

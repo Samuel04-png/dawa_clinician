@@ -15,6 +15,8 @@ Future<String?> showReferChildSheet(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      // On a wide screen the sheet stays a readable width, centred.
+      constraints: const BoxConstraints(maxWidth: 640),
       backgroundColor: DawaTokens.surface,
       shape: const RoundedRectangleBorder(
         borderRadius:

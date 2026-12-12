@@ -35,11 +35,13 @@ class ChildHealthReportWidget extends StatefulWidget {
   static String routePath = '/childHealthReport';
 
   @override
-  State<ChildHealthReportWidget> createState() => _ChildHealthReportWidgetState();
+  State<ChildHealthReportWidget> createState() =>
+      _ChildHealthReportWidgetState();
 }
 
 class _ChildHealthReportWidgetState extends State<ChildHealthReportWidget> {
-  late final ChildHealthRepository _repository = widget.repository ?? ChildHealthRepository();
+  late final ChildHealthRepository _repository =
+      widget.repository ?? ChildHealthRepository();
   ReportPeriod _period = ReportPeriod.thisMonth;
   bool _clinicOnly = false;
   late Future<(ChildReportInput, WhoGrowthReference)> _data = _load();
@@ -52,22 +54,31 @@ class _ChildHealthReportWidgetState extends State<ChildHealthReportWidget> {
   Future<(ChildReportInput, WhoGrowthReference)> _load() async {
     final results = await Future.wait<dynamic>([
       _repository.loadReportInput(clinicOnly: _clinicOnly),
-      widget.reference == null ? WhoGrowthReference.load() : Future.value(widget.reference),
+      widget.reference == null
+          ? WhoGrowthReference.load()
+          : Future.value(widget.reference),
     ]);
     return (results[0] as ChildReportInput, results[1] as WhoGrowthReference);
   }
 
   (DateTime, DateTime) get _range => switch (_period) {
-        ReportPeriod.thisMonth => (DateTime(_today.year, _today.month, 1), _today),
+        ReportPeriod.thisMonth => (
+            DateTime(_today.year, _today.month, 1),
+            _today
+          ),
         ReportPeriod.lastMonth => (
             DateTime(_today.year, _today.month - 1, 1),
             DateTime(_today.year, _today.month, 0),
           ),
-        ReportPeriod.lastThreeMonths => (DateTime(_today.year, _today.month - 2, 1), _today),
+        ReportPeriod.lastThreeMonths => (
+            DateTime(_today.year, _today.month - 2, 1),
+            _today
+          ),
       };
 
   Future<void> _copyCsv(ChildHealthReport report) async {
-    await Clipboard.setData(ClipboardData(text: report.toCsv((d) => dateTimeFormat('yyyy-MM-dd', d))));
+    await Clipboard.setData(ClipboardData(
+        text: report.toCsv((d) => dateTimeFormat('yyyy-MM-dd', d))));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
       content: Text('Report copied as CSV. Paste it into a spreadsheet.'),
@@ -116,7 +127,8 @@ class _ChildHealthReportWidgetState extends State<ChildHealthReportWidget> {
               child: Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: DawaTokens.workspaceMaxWidth),
+                  constraints: const BoxConstraints(
+                      maxWidth: DawaTokens.workspaceMaxWidth),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -127,11 +139,13 @@ class _ChildHealthReportWidgetState extends State<ChildHealthReportWidget> {
                       _Indicators(report: report, columns: wide ? 3 : 1),
                       const SizedBox(height: 20),
                       if (wide)
-                        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Expanded(child: _DosesCard(report: report)),
-                          const SizedBox(width: 20),
-                          Expanded(child: _GrowthCard(report: report)),
-                        ])
+                        Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: _DosesCard(report: report)),
+                              const SizedBox(width: 20),
+                              Expanded(child: _GrowthCard(report: report)),
+                            ])
                       else ...[
                         _DosesCard(report: report),
                         const SizedBox(height: 20),
@@ -195,9 +209,12 @@ class _ChildHealthReportWidgetState extends State<ChildHealthReportWidget> {
         SegmentedButton<ReportPeriod>(
           style: childSegmentStyle,
           segments: const [
-            ButtonSegment(value: ReportPeriod.thisMonth, label: Text('This month')),
-            ButtonSegment(value: ReportPeriod.lastMonth, label: Text('Last month')),
-            ButtonSegment(value: ReportPeriod.lastThreeMonths, label: Text('3 months')),
+            ButtonSegment(
+                value: ReportPeriod.thisMonth, label: Text('This month')),
+            ButtonSegment(
+                value: ReportPeriod.lastMonth, label: Text('Last month')),
+            ButtonSegment(
+                value: ReportPeriod.lastThreeMonths, label: Text('3 months')),
           ],
           selected: {_period},
           onSelectionChanged: (value) => setState(() => _period = value.first),
@@ -229,18 +246,28 @@ class _Indicators extends StatelessWidget {
   Widget build(BuildContext context) {
     final dropout = report.pentaDropoutPercent;
     final tiles = [
-      _Indicator('Fully immunised under 1', _pct(report.fullyImmunisedUnder1, report.eligibleUnder1),
+      _Indicator(
+          'Fully immunised under 1',
+          _pct(report.fullyImmunisedUnder1, report.eligibleUnder1),
           '${report.fullyImmunisedUnder1} of ${report.eligibleUnder1} children aged 12–23 months'),
-      _Indicator('Fully immunised under 2', _pct(report.fullyImmunisedUnder2, report.eligibleUnder2),
+      _Indicator(
+          'Fully immunised under 2',
+          _pct(report.fullyImmunisedUnder2, report.eligibleUnder2),
           '${report.fullyImmunisedUnder2} of ${report.eligibleUnder2} children aged 24–35 months'),
-      _Indicator('Penta 1 → 3 dropout', dropout == null ? '—' : '${dropout.round()}%',
+      _Indicator(
+          'Penta 1 → 3 dropout',
+          dropout == null ? '—' : '${dropout.round()}%',
           '${report.penta1} Penta 1 and ${report.penta3} Penta 3 in the period',
           warn: (dropout ?? 0) > 10),
       _Indicator('Zero-dose children', '${report.zeroDose.length}',
-          'Older than 10 weeks with no Penta 1', warn: report.zeroDose.isNotEmpty),
+          'Older than 10 weeks with no Penta 1',
+          warn: report.zeroDose.isNotEmpty),
       _Indicator('Need follow-up', '${report.followUp.length}',
-          'Overdue doses or a missed visit', warn: report.followUp.isNotEmpty),
-      _Indicator('Vitamin A, last 6 months', _pct(report.vitaminACovered, report.vitaminAEligible),
+          'Overdue doses or a missed visit',
+          warn: report.followUp.isNotEmpty),
+      _Indicator(
+          'Vitamin A, last 6 months',
+          _pct(report.vitaminACovered, report.vitaminAEligible),
           '${report.vitaminACovered} of ${report.vitaminAEligible} children aged 6–59 months'),
     ];
     return LayoutBuilder(builder: (context, size) {
@@ -264,11 +291,15 @@ class _Indicator extends StatelessWidget {
   Widget build(BuildContext context) => DawaCard(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: DawaTextStyles.secondary.copyWith(fontWeight: FontWeight.w600)),
+          Text(label,
+              style: DawaTextStyles.secondary
+                  .copyWith(fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           Text(value,
               style: DawaTextStyles.statNumber.copyWith(
-                color: warn ? DawaTokens.statusWarningText : DawaTokens.textPrimary,
+                color: warn
+                    ? DawaTokens.statusWarningText
+                    : DawaTokens.textPrimary,
               )),
           const SizedBox(height: 6),
           Text(detail, style: DawaTextStyles.secondary.copyWith(fontSize: 12)),
@@ -283,7 +314,8 @@ class _DosesCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rows = report.dosesByLabel.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+    final rows = report.dosesByLabel.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
     return DawaCard(
       key: const ValueKey('child-report-doses'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -294,7 +326,8 @@ class _DosesCard extends StatelessWidget {
         if (rows.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text('No doses recorded in this period.', style: DawaTextStyles.body),
+            child: Text('No doses recorded in this period.',
+                style: DawaTextStyles.body),
           )
         else
           for (final row in rows)
@@ -302,7 +335,9 @@ class _DosesCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(children: [
                 Expanded(child: Text(row.key, style: DawaTextStyles.body)),
-                Text('${row.value}', style: DawaTextStyles.body.copyWith(fontWeight: FontWeight.w700)),
+                Text('${row.value}',
+                    style: DawaTextStyles.body
+                        .copyWith(fontWeight: FontWeight.w700)),
               ]),
             ),
       ]),
@@ -320,7 +355,12 @@ class _GrowthCard extends StatelessWidget {
     final n = report.growthAssessed;
     final rows = <(String, int)>[
       for (final label in const [
-        'Underweight', 'Severely underweight', 'Stunted', 'Severely stunted', 'Wasted', 'Severely wasted',
+        'Underweight',
+        'Severely underweight',
+        'Stunted',
+        'Severely stunted',
+        'Wasted',
+        'Severely wasted',
       ])
         (label, report.flagCounts[label] ?? 0),
       ('MUAC red zone', report.muacCounts[MuacZone.red] ?? 0),
@@ -331,7 +371,8 @@ class _GrowthCard extends StatelessWidget {
       key: const ValueKey('child-report-growth'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('Growth', style: DawaTextStyles.cardTitle),
-        Text('Latest measurement of $n ${n == 1 ? 'child' : 'children'} under 5',
+        Text(
+            'Latest measurement of $n ${n == 1 ? 'child' : 'children'} under 5',
             style: DawaTextStyles.secondary.copyWith(fontSize: 12)),
         const SizedBox(height: 8),
         for (final (label, count) in rows)
@@ -340,10 +381,14 @@ class _GrowthCard extends StatelessWidget {
             child: Row(children: [
               Expanded(child: Text(label, style: DawaTextStyles.body)),
               Text(
-                label.startsWith('Low birth') || n == 0 ? '$count' : '$count · ${_pct(count, n)}',
+                label.startsWith('Low birth') || n == 0
+                    ? '$count'
+                    : '$count · ${_pct(count, n)}',
                 style: DawaTextStyles.body.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: count > 0 ? DawaTokens.statusWarningText : DawaTokens.textPrimary,
+                  color: count > 0
+                      ? DawaTokens.statusWarningText
+                      : DawaTokens.textPrimary,
                 ),
               ),
             ]),
@@ -362,15 +407,18 @@ class _FollowUpCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DawaCard(
         key: const ValueKey('child-report-follow-up'),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('Children to follow up', style: DawaTextStyles.cardTitle),
-          Text('Overdue doses or a missed child health visit, most overdue first',
+          Text(
+              'Overdue doses or a missed child health visit, most overdue first',
               style: DawaTextStyles.secondary.copyWith(fontSize: 12)),
           const SizedBox(height: 8),
           if (report.followUp.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text('No child is overdue. Well done.', style: DawaTextStyles.body),
+              child: Text('No child is overdue. Well done.',
+                  style: DawaTextStyles.body),
             )
           else
             for (var i = 0; i < report.followUp.length; i++) ...[
@@ -399,32 +447,37 @@ class _FollowUpRow extends StatelessWidget {
             DawaAvatarCircle(name: entry.child.name, size: 36),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${entry.child.name} · ${ChildAge.label(entry.child.dateOfBirth, today)}',
-                    style: DawaTextStyles.cardTitle),
-                const SizedBox(height: 2),
-                Text(
-                  'Mother: ${entry.guardianName}${entry.guardianPhone == null ? '' : ' · ${entry.guardianPhone}'}',
-                  style: DawaTextStyles.secondary,
-                ),
-                const SizedBox(height: 6),
-                Wrap(spacing: 6, runSpacing: 6, children: [
-                  if (entry.overdue.isNotEmpty)
-                    ClinicalStatusChip(
-                      label: 'Overdue: ${entry.overdue.join(', ')}',
-                      tone: ClinicalStatusTone.warning,
-                      icon: Icons.event_busy_outlined,
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        '${entry.child.name} · ${ChildAge.label(entry.child.dateOfBirth, today)}',
+                        style: DawaTextStyles.cardTitle),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Mother: ${entry.guardianName}${entry.guardianPhone == null ? '' : ' · ${entry.guardianPhone}'}',
+                      style: DawaTextStyles.secondary,
                     ),
-                  if (entry.missedVisit != null)
-                    ClinicalStatusChip(
-                      label: 'Missed visit ${dateTimeFormat('d MMM', entry.missedVisit!)}',
-                      tone: ClinicalStatusTone.warning,
-                      icon: Icons.event_note_outlined,
-                    ),
-                ]),
-              ]),
+                    const SizedBox(height: 6),
+                    Wrap(spacing: 6, runSpacing: 6, children: [
+                      if (entry.overdue.isNotEmpty)
+                        ClinicalStatusChip(
+                          label: 'Overdue: ${entry.overdue.join(', ')}',
+                          tone: ClinicalStatusTone.warning,
+                          icon: Icons.event_busy_outlined,
+                        ),
+                      if (entry.missedVisit != null)
+                        ClinicalStatusChip(
+                          label:
+                              'Missed visit ${dateTimeFormat('d MMM', entry.missedVisit!)}',
+                          tone: ClinicalStatusTone.warning,
+                          icon: Icons.event_note_outlined,
+                        ),
+                    ]),
+                  ]),
             ),
-            const Icon(Icons.chevron_right_rounded, color: DawaTokens.textMuted),
+            const Icon(Icons.chevron_right_rounded,
+                color: DawaTokens.textMuted),
           ]),
         ),
       );

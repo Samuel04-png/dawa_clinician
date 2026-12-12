@@ -22,6 +22,7 @@ class WorklistEntry {
     this.motherPhone,
     this.missedVisit,
     this.growthNote,
+    this.bookedVisit,
   });
 
   final ChildProfile child;
@@ -31,12 +32,16 @@ class WorklistEntry {
   final String? motherPhone;
   final DateTime? missedVisit;
 
+  /// The next open booking for this child (or its mother) from today on.
+  final DateTime? bookedVisit;
+
   /// Flag labels or a faltering note, when growth needs attention.
   final String? growthNote;
 
   /// Doses this entry is about: late or due today, else the next visit's.
   List<String> get doseLabels => [
-        for (final d in plan.giveToday.isNotEmpty ? plan.giveToday : plan.nextVisitDoses)
+        for (final d
+            in plan.giveToday.isNotEmpty ? plan.giveToday : plan.nextVisitDoses)
           d.entry.doseLabel,
       ];
 
@@ -91,11 +96,13 @@ abstract final class ClinicWorklist {
       if (plan.standing == ImmunisationStanding.catchingUp) {
         reasons.add(WorklistReason.late);
       } else if (plan.giveToday.isNotEmpty ||
-          (plan.nextVisitDate != null && plan.nextVisitDate!.isBefore(weekEnd))) {
+          (plan.nextVisitDate != null &&
+              plan.nextVisitDate!.isBefore(weekEnd))) {
         reasons.add(WorklistReason.dueThisWeek);
       }
 
-      final lookback = DateTime(day.year, day.month, day.day - missedLookbackDays);
+      final lookback =
+          DateTime(day.year, day.month, day.day - missedLookbackDays);
       final missed = input.visits
           .where((v) =>
               v.motherId == child.motherId &&
@@ -104,6 +111,19 @@ abstract final class ClinicWorklist {
           .map((v) => v.date)
           .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
       if (missed != null) reasons.add(WorklistReason.missedVisit);
+
+      // A booking that names another child is not this child's.
+      final booked = input.visits
+          .where((v) =>
+              v.motherId == child.motherId &&
+              const {'pending', 'confirmed', 'rescheduled'}
+                  .contains(v.status) &&
+              !v.date.isBefore(day) &&
+              (v.reason == null ||
+                  !v.reason!.startsWith('Child clinic: ') ||
+                  v.reason!.startsWith('Child clinic: ${child.name}')))
+          .map((v) => v.date)
+          .fold<DateTime?>(null, (a, b) => a == null || b.isBefore(a) ? b : a);
 
       String? growthNote;
       if (reference != null && record.activeMeasurements.isNotEmpty) {
@@ -127,9 +147,11 @@ abstract final class ClinicWorklist {
         reasons: reasons,
         plan: plan,
         motherName: mother?.$1 ?? 'Mother not recorded',
-        motherPhone: (mother?.$2?.trim().isEmpty ?? true) ? null : mother!.$2!.trim(),
+        motherPhone:
+            (mother?.$2?.trim().isEmpty ?? true) ? null : mother!.$2!.trim(),
         missedVisit: missed,
         growthNote: growthNote,
+        bookedVisit: booked,
       ));
     }
     entries.sort((a, b) {

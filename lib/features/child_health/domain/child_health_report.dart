@@ -46,7 +46,8 @@ class ReportVisit {
 
   bool missedOn(DateTime today) =>
       status == 'missed' ||
-      (const {'pending', 'confirmed', 'rescheduled'}.contains(status) && date.isBefore(today));
+      (const {'pending', 'confirmed', 'rescheduled'}.contains(status) &&
+          date.isBefore(today));
 }
 
 @immutable
@@ -138,7 +139,8 @@ class ChildHealthReport {
   }) {
     final day = DateTime(today.year, today.month, today.day);
     DateTime addDays(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);
-    DateTime addMonths(DateTime d, int n) => DateTime(d.year, d.month + n, d.day);
+    DateTime addMonths(DateTime d, int n) =>
+        DateTime(d.year, d.month + n, d.day);
     bool inPeriod(DateTime d) => !d.isBefore(from) && !d.isAfter(to);
     final active = input.children.where((c) => c.isActiveOn(day)).toList();
     final vaccines = input.schedule.where((e) => !e.isSupplement).toList();
@@ -152,7 +154,8 @@ class ChildHealthReport {
     final dosesByLabel = <String, int>{};
     var penta1 = 0, penta3 = 0;
     for (final dose in doses.where((d) => inPeriod(d.dateGiven))) {
-      final label = labels[dose.key] ?? '${dose.vaccineCode} ${dose.doseNumber}';
+      final label =
+          labels[dose.key] ?? '${dose.vaccineCode} ${dose.doseNumber}';
       dosesByLabel[label] = (dosesByLabel[label] ?? 0) + 1;
       if (dose.vaccineCode == 'PENTA' && dose.doseNumber == 1) penta1++;
       if (dose.vaccineCode == 'PENTA' && dose.doseNumber == 3) penta3++;
@@ -162,25 +165,32 @@ class ChildHealthReport {
       final cutoff = addMonths(child.dateOfBirth, months);
       final mine = byChild[child.id] ?? const [];
       for (final entry in vaccines) {
-        if (addDays(child.dateOfBirth, entry.ageInDays).isAfter(addDays(cutoff, -1))) continue;
-        final ok = mine.any((d) => d.key == entry.key && d.dateGiven.isBefore(cutoff));
+        if (addDays(child.dateOfBirth, entry.ageInDays)
+            .isAfter(addDays(cutoff, -1))) continue;
+        final ok =
+            mine.any((d) => d.key == entry.key && d.dateGiven.isBefore(cutoff));
         if (!ok) return false;
       }
       return true;
     }
 
     int ageMonths(ChildProfile c) {
-      var m = (day.year - c.dateOfBirth.year) * 12 + day.month - c.dateOfBirth.month;
+      var m = (day.year - c.dateOfBirth.year) * 12 +
+          day.month -
+          c.dateOfBirth.month;
       if (day.day < c.dateOfBirth.day) m -= 1;
       return m;
     }
 
-    final cohort1 = active.where((c) => ageMonths(c) >= 12 && ageMonths(c) < 24).toList();
-    final cohort2 = active.where((c) => ageMonths(c) >= 24 && ageMonths(c) < 36).toList();
+    final cohort1 =
+        active.where((c) => ageMonths(c) >= 12 && ageMonths(c) < 24).toList();
+    final cohort2 =
+        active.where((c) => ageMonths(c) >= 24 && ageMonths(c) < 36).toList();
 
     final zeroDose = active
         .where((c) => day.difference(c.dateOfBirth).inDays > 70)
-        .where((c) => !(byChild[c.id] ?? const []).any((d) => d.vaccineCode == 'PENTA' && d.doseNumber == 1))
+        .where((c) => !(byChild[c.id] ?? const [])
+            .any((d) => d.vaccineCode == 'PENTA' && d.doseNumber == 1))
         .toList();
 
     final followUp = <FollowUpEntry>[];
@@ -220,19 +230,21 @@ class ChildHealthReport {
           ..sort((a, b) => a.measuredOn.compareTo(b.measuredOn));
         if (mine.isEmpty) continue;
         assessed++;
-        final a = GrowthAssessment.of(child: child, measurement: mine.last, reference: reference);
+        final a = GrowthAssessment.of(
+            child: child, measurement: mine.last, reference: reference);
         for (final flag in a.flags) {
           flagCounts[flag.label] = (flagCounts[flag.label] ?? 0) + 1;
         }
-        if (a.muac != null) muacCounts[a.muac!] = (muacCounts[a.muac!] ?? 0) + 1;
+        if (a.muac != null)
+          muacCounts[a.muac!] = (muacCounts[a.muac!] ?? 0) + 1;
       }
     }
 
     final vitaminAEligible = active.where((c) => ageMonths(c) >= 6).toList();
     final sixMonthsAgo = addMonths(day, -6);
     final vitaminACovered = vitaminAEligible
-        .where((c) => (byChild[c.id] ?? const [])
-            .any((d) => d.vaccineCode == 'VITA' && !d.dateGiven.isBefore(sixMonthsAgo)))
+        .where((c) => (byChild[c.id] ?? const []).any((d) =>
+            d.vaccineCode == 'VITA' && !d.dateGiven.isBefore(sixMonthsAgo)))
         .length;
 
     return ChildHealthReport._(
@@ -261,32 +273,74 @@ class ChildHealthReport {
   String toCsv(String Function(DateTime) formatDate) {
     String cell(Object? v) {
       final text = v?.toString() ?? '';
-      return text.contains(RegExp(r'[",\n]')) ? '"${text.replaceAll('"', '""')}"' : text;
+      return text.contains(RegExp(r'[",\n]'))
+          ? '"${text.replaceAll('"', '""')}"'
+          : text;
     }
+
     String row(List<Object?> cells) => cells.map(cell).join(',');
     String pct(int n, int d) => d == 0 ? '' : (n / d * 100).toStringAsFixed(1);
     final lines = <String>[
-      row(['Dawa child health report', '${formatDate(from)} to ${formatDate(to)}']),
+      row([
+        'Dawa child health report',
+        '${formatDate(from)} to ${formatDate(to)}'
+      ]),
       row(['Indicator', 'Value', 'Denominator', 'Percent']),
       row(['Children under 5', childrenUnderFive, '', '']),
-      row(['Fully immunised under 1 (12-23 months)', fullyImmunisedUnder1, eligibleUnder1, pct(fullyImmunisedUnder1, eligibleUnder1)]),
-      row(['Fully immunised under 2 (24-35 months)', fullyImmunisedUnder2, eligibleUnder2, pct(fullyImmunisedUnder2, eligibleUnder2)]),
+      row([
+        'Fully immunised under 1 (12-23 months)',
+        fullyImmunisedUnder1,
+        eligibleUnder1,
+        pct(fullyImmunisedUnder1, eligibleUnder1)
+      ]),
+      row([
+        'Fully immunised under 2 (24-35 months)',
+        fullyImmunisedUnder2,
+        eligibleUnder2,
+        pct(fullyImmunisedUnder2, eligibleUnder2)
+      ]),
       row(['Penta 1 given in period', penta1, '', '']),
       row(['Penta 3 given in period', penta3, '', '']),
-      row(['Penta 1 to 3 dropout', pentaDropoutPercent?.toStringAsFixed(1) ?? '', '', '']),
+      row([
+        'Penta 1 to 3 dropout',
+        pentaDropoutPercent?.toStringAsFixed(1) ?? '',
+        '',
+        ''
+      ]),
       row(['Zero-dose children (no Penta 1)', zeroDose.length, '', '']),
       row(['Children needing follow-up', followUp.length, '', '']),
       row(['Children with growth measured', growthAssessed, '', '']),
-      for (final e in flagCounts.entries) row([e.key, e.value, growthAssessed, pct(e.value, growthAssessed)]),
-      for (final e in muacCounts.entries) row(['MUAC ${e.key.name}', e.value, '', '']),
-      row(['Low birth weight (<2.5 kg)', lowBirthWeight, childrenUnderFive, pct(lowBirthWeight, childrenUnderFive)]),
-      row(['Vitamin A in last 6 months (6-59 months)', vitaminACovered, vitaminAEligible, pct(vitaminACovered, vitaminAEligible)]),
+      for (final e in flagCounts.entries)
+        row([e.key, e.value, growthAssessed, pct(e.value, growthAssessed)]),
+      for (final e in muacCounts.entries)
+        row(['MUAC ${e.key.name}', e.value, '', '']),
+      row([
+        'Low birth weight (<2.5 kg)',
+        lowBirthWeight,
+        childrenUnderFive,
+        pct(lowBirthWeight, childrenUnderFive)
+      ]),
+      row([
+        'Vitamin A in last 6 months (6-59 months)',
+        vitaminACovered,
+        vitaminAEligible,
+        pct(vitaminACovered, vitaminAEligible)
+      ]),
       '',
       row(['Doses given in period', 'Count']),
-      for (final e in (dosesByLabel.entries.toList()..sort((a, b) => a.key.compareTo(b.key))))
+      for (final e
+          in (dosesByLabel.entries.toList()
+            ..sort((a, b) => a.key.compareTo(b.key))))
         row([e.key, e.value]),
       '',
-      row(['Follow-up: child', 'Date of birth', 'Overdue', 'Missed visit', 'Mother', 'Phone']),
+      row([
+        'Follow-up: child',
+        'Date of birth',
+        'Overdue',
+        'Missed visit',
+        'Mother',
+        'Phone'
+      ]),
       for (final f in followUp)
         row([
           f.child.name,

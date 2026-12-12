@@ -13,7 +13,8 @@ import '/flutter_flow/flutter_flow_util.dart';
 /// Find a child by the Child Health ID on the mother's DawaMom card: scan the
 /// QR code or type the ID. Access follows the child record's own rules.
 class ChildLookupWidget extends StatefulWidget {
-  const ChildLookupWidget({super.key, this.repository, this.wrapInShell = true});
+  const ChildLookupWidget(
+      {super.key, this.repository, this.wrapInShell = true});
 
   final ChildHealthRepository? repository;
   final bool wrapInShell;
@@ -26,7 +27,8 @@ class ChildLookupWidget extends StatefulWidget {
 }
 
 class _ChildLookupWidgetState extends State<ChildLookupWidget> {
-  late final ChildHealthRepository _repository = widget.repository ?? ChildHealthRepository();
+  late final ChildHealthRepository _repository =
+      widget.repository ?? ChildHealthRepository();
   final _input = TextEditingController();
   bool _searching = false;
   String? _message;
@@ -61,7 +63,9 @@ class _ChildLookupWidgetState extends State<ChildLookupWidget> {
         _searching = false;
         _result = result;
         _messageTitle = 'Not found';
-        _message = result == null ? 'No child has this ID. Check it with the mother.' : null;
+        _message = result == null
+            ? 'No child has this ID. Check it with the mother.'
+            : null;
       });
     } on ChildHealthException catch (error) {
       if (!mounted) return;
@@ -75,7 +79,8 @@ class _ChildLookupWidgetState extends State<ChildLookupWidget> {
 
   Future<void> _scan() async {
     final scanned = await Navigator.of(context).push<String>(
-      MaterialPageRoute(fullscreenDialog: true, builder: (_) => const _ScannerPage()),
+      MaterialPageRoute(
+          fullscreenDialog: true, builder: (_) => const _ScannerPage()),
     );
     if (scanned != null && mounted) await _find(scanned);
   }
@@ -106,7 +111,10 @@ class _ChildLookupWidgetState extends State<ChildLookupWidget> {
                     label: const Text('Patients'),
                   ),
                 ),
-                Semantics(header: true, child: Text('Find a child', style: DawaTextStyles.pageTitle)),
+                Semantics(
+                    header: true,
+                    child:
+                        Text('Find a child', style: DawaTextStyles.pageTitle)),
                 const SizedBox(height: 4),
                 Text(
                   'Scan the QR code on the mother’s DawaMom app, or type the Child Health ID.',
@@ -122,16 +130,19 @@ class _ChildLookupWidgetState extends State<ChildLookupWidget> {
                         onPressed: _searching ? null : _scan,
                         icon: const Icon(Icons.qr_code_scanner_rounded),
                         label: const Text('Scan QR code'),
-                        style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                        style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 48)),
                       ),
                       const SizedBox(height: 16),
                       Row(children: [
-                        const Expanded(child: Divider(color: DawaTokens.border)),
+                        const Expanded(
+                            child: Divider(color: DawaTokens.border)),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           child: Text('or', style: DawaTextStyles.secondary),
                         ),
-                        const Expanded(child: Divider(color: DawaTokens.border)),
+                        const Expanded(
+                            child: Divider(color: DawaTokens.border)),
                       ]),
                       const SizedBox(height: 16),
                       TextField(
@@ -151,7 +162,11 @@ class _ChildLookupWidgetState extends State<ChildLookupWidget> {
                         key: const ValueKey('child-lookup-find'),
                         onPressed: _searching ? null : () => _find(),
                         child: _searching
-                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2))
                             : const Text('Find child'),
                       ),
                     ],
@@ -174,19 +189,24 @@ class _ChildLookupWidgetState extends State<ChildLookupWidget> {
                       DawaAvatarCircle(name: _result!.name, size: 40),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(_result!.name, style: DawaTextStyles.cardTitle),
-                          Text(
-                            [
-                              if (_result!.dateOfBirth != null)
-                                '${ChildAge.label(_result!.dateOfBirth!, DateTime.now())} · born ${dateTimeFormat('d MMM y', _result!.dateOfBirth!)}',
-                              if (_result!.motherName != null) 'Mother: ${_result!.motherName}',
-                            ].join('\n'),
-                            style: DawaTextStyles.secondary,
-                          ),
-                        ]),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_result!.name,
+                                  style: DawaTextStyles.cardTitle),
+                              Text(
+                                [
+                                  if (_result!.dateOfBirth != null)
+                                    '${ChildAge.label(_result!.dateOfBirth!, DateTime.now())} · born ${dateTimeFormat('d MMM y', _result!.dateOfBirth!)}',
+                                  if (_result!.motherName != null)
+                                    'Mother: ${_result!.motherName}',
+                                ].join('\n'),
+                                style: DawaTextStyles.secondary,
+                              ),
+                            ]),
                       ),
-                      const Icon(Icons.chevron_right_rounded, color: DawaTokens.textMuted),
+                      const Icon(Icons.chevron_right_rounded,
+                          color: DawaTokens.textMuted),
                     ]),
                   ),
                 ],
@@ -216,7 +236,10 @@ class _ScannerPageState extends State<_ScannerPage> {
     if (_done) return;
     for (final code in capture.barcodes) {
       final id = ChildHealthId.normalize(code.rawValue);
-      if (id != null && (code.rawValue ?? '').toLowerCase().startsWith(ChildHealthId.qrPrefix)) {
+      if (id != null &&
+          (code.rawValue ?? '')
+              .toLowerCase()
+              .startsWith(ChildHealthId.qrPrefix)) {
         _done = true;
         Navigator.of(context).pop(id);
         return;

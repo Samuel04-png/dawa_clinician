@@ -142,14 +142,20 @@ class HomeChildWorklistState extends State<HomeChildWorklist> {
               fontWeight: FontWeight.w600,
               color: _filter == reason
                   ? DawaTokens.brandPrimary
-                  : NavigationTokens.itemText,
+                  : n == 0 && reason != null
+                      ? NavigationTokens.secondary
+                      : NavigationTokens.itemText,
             ),
             selectedColor: DawaTokens.brandPrimaryPale,
             backgroundColor: NavigationTokens.surface,
+            // An empty filter stays quiet instead of turning into a grey block.
+            disabledColor: NavigationTokens.surface,
             side: BorderSide(
                 color: _filter == reason
                     ? DawaTokens.brandPrimary
-                    : DawaTokens.borderStrong),
+                    : n == 0 && reason != null
+                        ? DawaTokens.border
+                        : DawaTokens.borderStrong),
             onSelected: n == 0 && reason != null
                 ? null
                 : (_) => setState(() {
@@ -253,6 +259,11 @@ class _WorklistRow extends StatelessWidget {
         ),
       if (entry.growthNote != null)
         (entry.growthNote!, ClinicalStatusTone.warning),
+      if (entry.bookedVisit != null)
+        (
+          'Visit booked ${_day(entry.bookedVisit!)}',
+          ClinicalStatusTone.success
+        ),
     ];
     return InkWell(
       key: ValueKey('worklist-row-${entry.child.id}'),
@@ -306,7 +317,8 @@ class _WorklistRow extends StatelessWidget {
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               style: IconButton.styleFrom(
                 foregroundColor: DawaTokens.brandPrimary,
-                side: const BorderSide(color: DawaTokens.borderStrong),
+                backgroundColor: DawaTokens.brandPrimaryPale,
+                side: const BorderSide(color: DawaTokens.brandPrimaryPale),
               ),
               onPressed: onCall,
               icon: const Icon(PhosphorIconsRegular.phone, size: 20),
@@ -318,9 +330,11 @@ class _WorklistRow extends StatelessWidget {
 
   String _day(DateTime d) {
     final days = d.difference(today).inDays;
-    return days == 1
-        ? 'tomorrow'
-        : '${dateTimeFormat('EEE d MMM', d)} (in $days days)';
+    return days == 0
+        ? 'today'
+        : days == 1
+            ? 'tomorrow'
+            : '${dateTimeFormat('EEE d MMM', d)} (in $days days)';
   }
 
   static String _list(List<String> labels) => labels.length <= 4
@@ -330,6 +344,7 @@ class _WorklistRow extends StatelessWidget {
   static Color _dot(ClinicalStatusTone tone) => switch (tone) {
         ClinicalStatusTone.danger => DawaTokens.statusDanger,
         ClinicalStatusTone.warning => DawaTokens.statusWarning,
+        ClinicalStatusTone.success => DawaTokens.statusSuccess,
         _ => DawaTokens.brandPrimaryLight,
       };
 }

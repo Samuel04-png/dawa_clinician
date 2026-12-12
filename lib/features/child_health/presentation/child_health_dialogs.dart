@@ -120,11 +120,15 @@ class _DateField extends StatelessWidget {
     required this.first,
     required this.onPicked,
     this.fieldKey,
+    this.last,
   });
 
   final String label;
   final DateTime? value;
   final DateTime first;
+
+  /// Latest date allowed; today when null (records are never in the future).
+  final DateTime? last;
   final ValueChanged<DateTime> onPicked;
   final Key? fieldKey;
 
@@ -140,7 +144,7 @@ class _DateField extends StatelessWidget {
           context: context,
           initialDate: value ?? today,
           firstDate: first,
-          lastDate: today,
+          lastDate: last ?? today,
         );
         if (picked != null) onPicked(picked);
       },
@@ -759,12 +763,19 @@ class _VoidDialogState extends State<_VoidDialog> {
 /// What was saved at a visit, for the confirmation message.
 @immutable
 class VisitSaved {
-  const VisitSaved(
-      {required this.doses, required this.measured, this.nextVisit});
+  const VisitSaved({
+    required this.doses,
+    required this.measured,
+    this.nextVisit,
+    this.booked = false,
+  });
 
   final List<String> doses;
   final bool measured;
   final DateTime? nextVisit;
+
+  /// True when [nextVisit] was booked as an appointment, not just suggested.
+  final bool booked;
 
   String get summary {
     final parts = [
@@ -774,7 +785,9 @@ class VisitSaved {
     ];
     final next = nextVisit == null
         ? ''
-        : ' Next visit: ${dateTimeFormat('d MMM y', nextVisit!)}.';
+        : booked
+            ? ' Next visit booked for ${dateTimeFormat('EEE d MMM y', nextVisit!)}.'
+            : ' Next visit: ${dateTimeFormat('d MMM y', nextVisit!)}.';
     return '${parts.isEmpty ? 'Saved' : parts.join(', ')}.$next'
         .replaceFirstMapped(RegExp(r'^[a-z]'), (m) => m[0]!.toUpperCase());
   }
@@ -830,6 +843,30 @@ class _RecordVisitDialogState extends State<_RecordVisitDialog> {
   final _saved = <String>{};
   bool _measurementSaved = false;
 
+  /// Booking the next visit is on by default when the schedule has one.
+  late bool _book = widget.plan.nextVisitDate != null;
+  late DateTime _nextDate = _defaultNextDate();
+  String _nextTime = '08:00';
+  bool _booked = false;
+
+  static const _visitTimes = ['08:00', '09:00', '10:00', '11:00', '14:00'];
+
+  DateTime _defaultNextDate() {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    final next = widget.plan.nextVisitDate;
+    return next == null || next.isBefore(tomorrow)
+        ? DateTime(now.year, now.month, now.day + 28)
+        : next;
+  }
+
+  /// Doses the booked visit is for: any not given today, then the next ones.
+  List<String> get _nextDoses => [
+        for (final d in widget.plan.giveToday)
+          if (!_ticked.contains(d.entry.key)) d.entry.doseLabel,
+        for (final d in widget.plan.nextVisitDoses) d.entry.doseLabel,
+      ];
+
   @override
   void initState() {
     super.initState();
@@ -881,8 +918,9 @@ class _RecordVisitDialogState extends State<_RecordVisitDialog> {
       for (final d in widget.plan.giveToday)
         if (_ticked.contains(d.entry.key) && !_saved.contains(d.entry.key)) d,
     ];
-    if (doses.isEmpty && draft == null && _saved.isEmpty) {
-      return setState(() => _error = 'Tick a vaccine or enter a measurement.');
+    if (doses.isEmpty && draft == null && _saved.isEmpty && !_book) {
+      return setState(() => _error =
+          'Tick a vaccine, enter a measurement or book the next visit.');
     }
     final problem = draft?.validate(
         dateOfBirth: widget.child.dateOfBirth, now: DateTime.now());
@@ -909,15 +947,27 @@ class _RecordVisitDialogState extends State<_RecordVisitDialog> {
             .recordMeasurement(childId: widget.child.id, draft: draft);
         _measurementSaved = true;
       }
+      if (_book && !_booked) {
+        await widget.repository.bookChildVisit(
+          child: widget.child,
+          date: _nextDate,
+          startTime: _nextTime,
+          doses: _nextDoses,
+        );
+        _booked = true;
+      }
       if (!mounted) return;
       final given =
           widget.plan.giveToday.where((d) => _saved.contains(d.entry.key));
       Navigator.of(context).pop(VisitSaved(
         doses: [for (final d in given) d.entry.doseLabel],
         measured: _measurementSaved,
-        nextVisit: given.length == widget.plan.giveToday.length
-            ? widget.plan.nextVisitDate
-            : null,
+        nextVisit: _booked
+            ? _nextDate
+            : given.length == widget.plan.giveToday.length
+                ? widget.plan.nextVisitDate
+                : null,
+        booked: _booked,
       ));
     } on ChildHealthException catch (error) {
       if (mounted) {
@@ -1003,6 +1053,68 @@ class _RecordVisitDialogState extends State<_RecordVisitDialog> {
           _numberField(_head, 'Head', 'cm', 'visit-head'),
         ]),
         _liveAssessment(),
+        const SizedBox(height: 20),
+        _nextVisit(),
+      ],
+    );
+  }
+
+  Widget _nextVisit() {
+    final now = DateTime.now();
+    final doses = _nextDoses;
+    return Column(
+      key: const ValueKey('visit-next'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _section(
+            'Next visit',
+            doses.isEmpty
+                ? 'Book the next check so it is on your appointments list.'
+                : 'For ${doses.join(', ')}.'),
+        CheckboxListTile(
+          key: const ValueKey('visit-book-next'),
+          value: _book,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: const Text('Book the next visit'),
+          subtitle: Text(_booked
+              ? 'Booked.'
+              : 'Shows on Appointments and on Home if it is missed.'),
+          onChanged: _saving || _booked
+              ? null
+              : (value) => setState(() => _book = value ?? false),
+        ),
+        if (_book)
+          Wrap(spacing: 12, runSpacing: 12, children: [
+            SizedBox(
+              width: 220,
+              child: _DateField(
+                fieldKey: const ValueKey('visit-next-date'),
+                label: 'Next visit date',
+                value: _nextDate,
+                first: DateTime(now.year, now.month, now.day + 1),
+                last: DateTime(now.year + 1, now.month, now.day),
+                onPicked: _booked
+                    ? (_) {}
+                    : (value) => setState(() => _nextDate = value),
+              ),
+            ),
+            SizedBox(
+              width: 140,
+              child: DropdownButtonFormField<String>(
+                key: const ValueKey('visit-next-time'),
+                value: _nextTime,
+                decoration: const InputDecoration(labelText: 'Time'),
+                items: [
+                  for (final t in _visitTimes)
+                    DropdownMenuItem(value: t, child: Text(t)),
+                ],
+                onChanged: _saving || _booked
+                    ? null
+                    : (value) => setState(() => _nextTime = value ?? _nextTime),
+              ),
+            ),
+          ]),
       ],
     );
   }

@@ -10,7 +10,13 @@ String clinicianDestination(String path) {
   if (path.contains('ct-scan')) return 'CT Scan';
   if (path.contains('bp-monitor')) return 'BP Monitor';
   if (path.contains('care-tools')) return 'Screenings';
-  if (path.contains('profile')) return 'Settings';
+  if (path.contains('profile') ||
+      path.contains('childscheduleadmin') ||
+      path.contains('clinicaccessadmin')) {
+    return 'Settings';
+  }
+  // Child records, lookup, referrals and the child report belong to Patients.
+  if (path.contains('child') || path.contains('referral')) return 'Patients';
   if (path.contains('mom') ||
       path.contains('patient') ||
       path.contains('encounter')) {

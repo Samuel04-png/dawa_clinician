@@ -35,7 +35,7 @@ class ChildScheduleAdminRepository {
           .select(
               'vaccine_code,vaccine_name,dose_number,dose_label,age_in_days,max_age_in_days,'
               'display_order,active,category,clinical_note')
-          .order('display_order'));
+          .order('display_order', ascending: true));
       return (rows as List)
           .whereType<Map>()
           .map((row) => ScheduleDose.fromMap(Map<String, dynamic>.from(row)))

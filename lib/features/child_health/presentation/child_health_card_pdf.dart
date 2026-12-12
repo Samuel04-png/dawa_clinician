@@ -41,7 +41,9 @@ class ChildHealthCardPdfData {
   final ChildVaccineCard card;
 
   /// Active (not voided) measurements, oldest first.
-  final List<({DateTime on, double? weightKg, double? lengthCm, double? muacCm})> measurements;
+  final List<
+          ({DateTime on, double? weightKg, double? lengthCm, double? muacCm})>
+      measurements;
   final DateTime generatedOn;
 
   /// Where the card was made, e.g. "DawaClinician · Chawama Health Post".
@@ -62,8 +64,18 @@ const _rule = PdfColor.fromInt(0xFFCBD5E1);
 const _muted = PdfColor.fromInt(0xFF475569);
 
 const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
 String cardDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
@@ -72,7 +84,9 @@ String cardAge(int ageInDays) {
   if (ageInDays == 0) return 'Birth';
   if (ageInDays < 56) return '${(ageInDays / 7).round()} weeks';
   final months = (ageInDays / 30.4375).round();
-  return months < 24 || months % 12 != 0 ? '$months months' : '${months ~/ 12} years';
+  return months < 24 || months % 12 != 0
+      ? '$months months'
+      : '${months ~/ 12} years';
 }
 
 String doseStatusText(VaccineDoseView dose) => switch (dose.status) {
@@ -179,7 +193,8 @@ pw.Widget _header(ChildHealthCardPdfData data) => pw.Container(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Text(data.childName,
-                    style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
+                    style: pw.TextStyle(
+                        fontSize: 22, fontWeight: pw.FontWeight.bold)),
                 pw.SizedBox(height: 4),
                 pw.Text(
                   '${data.sex == ChildSex.female ? 'Girl' : 'Boy'} · born ${cardDate(data.dateOfBirth)}',
@@ -187,7 +202,10 @@ pw.Widget _header(ChildHealthCardPdfData data) => pw.Container(
                 ),
                 pw.SizedBox(height: 10),
                 pw.Text('Child health card',
-                    style: pw.TextStyle(fontSize: 10, color: _brand, fontWeight: pw.FontWeight.bold)),
+                    style: pw.TextStyle(
+                        fontSize: 10,
+                        color: _brand,
+                        fontWeight: pw.FontWeight.bold)),
               ],
             ),
           ),
@@ -207,7 +225,8 @@ pw.Widget _header(ChildHealthCardPdfData data) => pw.Container(
                 ),
                 pw.SizedBox(height: 4),
                 pw.Text(data.childHealthId!,
-                    style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+                    style: pw.TextStyle(
+                        fontSize: 9, fontWeight: pw.FontWeight.bold)),
                 pw.Text('Child Health ID',
                     style: const pw.TextStyle(fontSize: 7, color: _muted)),
               ],
@@ -217,8 +236,10 @@ pw.Widget _header(ChildHealthCardPdfData data) => pw.Container(
     );
 
 pw.Widget _details(ChildHealthCardPdfData data) {
-  String kg(double? v) => v == null ? 'Not recorded' : '${v.toStringAsFixed(2)} kg';
-  String cm(double? v) => v == null ? 'Not recorded' : '${v.toStringAsFixed(1)} cm';
+  String kg(double? v) =>
+      v == null ? 'Not recorded' : '${v.toStringAsFixed(2)} kg';
+  String cm(double? v) =>
+      v == null ? 'Not recorded' : '${v.toStringAsFixed(1)} cm';
   final items = [
     if (data.motherName != null) ('Mother', data.motherName!),
     ('Birth weight', kg(data.birthWeightKg)),
@@ -235,7 +256,8 @@ pw.Widget _details(ChildHealthCardPdfData data) {
           child: pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
-              pw.Text(label, style: const pw.TextStyle(fontSize: 8, color: _muted)),
+              pw.Text(label,
+                  style: const pw.TextStyle(fontSize: 8, color: _muted)),
               pw.SizedBox(height: 2),
               pw.Text(value, style: const pw.TextStyle(fontSize: 11)),
             ],
@@ -248,33 +270,36 @@ pw.Widget _details(ChildHealthCardPdfData data) {
 pw.Widget _nextVisit(List<VaccineDoseView> next, DateTime today) {
   final late = next.first.dueDate.isBefore(today);
   return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: pw.BoxDecoration(
-        border: pw.Border.all(color: _brand, width: 1),
-        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
-      ),
-      child: pw.Row(
-        children: [
-          pw.Text(late ? 'Catch up now  ' : 'Next visit  ',
-              style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: _brand)),
-          pw.Expanded(
-            child: pw.Text(
-              '${late ? 'overdue since ' : ''}${cardDate(next.first.dueDate)} · '
-              '${next.map((d) => d.entry.doseLabel).join(', ')}',
-              style: const pw.TextStyle(fontSize: 11),
-            ),
+    padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    decoration: pw.BoxDecoration(
+      border: pw.Border.all(color: _brand, width: 1),
+      borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+    ),
+    child: pw.Row(
+      children: [
+        pw.Text(late ? 'Catch up now  ' : 'Next visit  ',
+            style: pw.TextStyle(
+                fontSize: 11, fontWeight: pw.FontWeight.bold, color: _brand)),
+        pw.Expanded(
+          child: pw.Text(
+            '${late ? 'overdue since ' : ''}${cardDate(next.first.dueDate)} · '
+            '${next.map((d) => d.entry.doseLabel).join(', ')}',
+            style: const pw.TextStyle(fontSize: 11),
           ),
-        ],
-      ),
-    );
+        ),
+      ],
+    ),
+  );
 }
 
 pw.Widget _sectionTitle(String text) => pw.Padding(
       padding: const pw.EdgeInsets.only(bottom: 6),
-      child: pw.Text(text, style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
+      child: pw.Text(text,
+          style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
     );
 
-pw.Widget _cell(String text, {bool bold = false, PdfColor? color}) => pw.Padding(
+pw.Widget _cell(String text, {bool bold = false, PdfColor? color}) =>
+    pw.Padding(
       padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
       child: pw.Text(
         text,
@@ -293,7 +318,8 @@ pw.TableRow _headRow(List<String> labels) => pw.TableRow(
 
 pw.Widget _doseTable(List<VaccineDoseView> doses) {
   if (doses.isEmpty) {
-    return pw.Text('No doses on the schedule.', style: const pw.TextStyle(fontSize: 9));
+    return pw.Text('No doses on the schedule.',
+        style: const pw.TextStyle(fontSize: 9));
   }
   return pw.Table(
     border: const pw.TableBorder(
@@ -314,14 +340,19 @@ pw.Widget _doseTable(List<VaccineDoseView> doses) {
           _cell(dose.entry.doseLabel, bold: true),
           dose.record == null
               ? _cell(doseStatusText(dose),
-                  color: dose.status == VaccineDoseStatus.overdue ? PdfColors.red800 : _muted)
+                  color: dose.status == VaccineDoseStatus.overdue
+                      ? PdfColors.red800
+                      : _muted)
               : _cell(cardDate(dose.record!.dateGiven)),
           _cell(dose.record == null
               ? ''
               : [
                   dose.record!.facilityName,
                   dose.record!.batchNumber,
-                ].whereType<String>().where((s) => s.trim().isNotEmpty).join(' · ')),
+                ]
+                  .whereType<String>()
+                  .where((s) => s.trim().isNotEmpty)
+                  .join(' · ')),
         ]),
     ],
   );
@@ -329,7 +360,8 @@ pw.Widget _doseTable(List<VaccineDoseView> doses) {
 
 pw.Widget _growthTable(ChildHealthCardPdfData data) {
   if (data.measurements.isEmpty) {
-    return pw.Text('No measurements recorded yet.', style: const pw.TextStyle(fontSize: 9));
+    return pw.Text('No measurements recorded yet.',
+        style: const pw.TextStyle(fontSize: 9));
   }
   // Newest first; the most recent 12 fit on the first page with the doses.
   final rows = data.measurements.reversed.take(12).toList();
@@ -344,8 +376,10 @@ pw.Widget _growthTable(ChildHealthCardPdfData data) {
         pw.TableRow(children: [
           _cell(cardDate(m.on)),
           _cell(cardAge(m.on.difference(data.dateOfBirth).inDays)),
-          _cell(m.weightKg == null ? '' : '${m.weightKg!.toStringAsFixed(2)} kg'),
-          _cell(m.lengthCm == null ? '' : '${m.lengthCm!.toStringAsFixed(1)} cm'),
+          _cell(
+              m.weightKg == null ? '' : '${m.weightKg!.toStringAsFixed(2)} kg'),
+          _cell(
+              m.lengthCm == null ? '' : '${m.lengthCm!.toStringAsFixed(1)} cm'),
           _cell(m.muacCm == null ? '' : '${m.muacCm!.toStringAsFixed(1)} cm'),
         ]),
     ],

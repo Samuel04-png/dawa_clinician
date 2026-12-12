@@ -44,15 +44,17 @@ class ChildProfile {
   /// Low birth weight (< 2.5 kg), a standard clinical flag.
   bool get lowBirthWeight => (birthWeightKg ?? 99) < 2.5;
 
-  bool isActiveOn(DateTime today) => DateTime(today.year, today.month, today.day)
-      .isBefore(DateTime(dateOfBirth.year + 5, dateOfBirth.month, dateOfBirth.day));
+  bool isActiveOn(DateTime today) =>
+      DateTime(today.year, today.month, today.day).isBefore(
+          DateTime(dateOfBirth.year + 5, dateOfBirth.month, dateOfBirth.day));
 
   static ChildProfile? fromMap(Map<String, dynamic> row) {
     final id = row['id']?.toString();
     final motherId = row['mother_id']?.toString();
     final sex = childSexFrom(row['sex']);
     final dob = parseChildDate(row['date_of_birth']);
-    if (id == null || motherId == null || sex == null || dob == null) return null;
+    if (id == null || motherId == null || sex == null || dob == null)
+      return null;
     final name = row['name']?.toString().trim() ?? '';
     return ChildProfile(
       id: id,
@@ -137,7 +139,8 @@ class VoidInfo {
     final at = DateTime.tryParse(row['voided_at']?.toString() ?? '');
     final reason = _text(row['void_reason']);
     if (row['status'] != 'voided' || at == null || reason == null) return null;
-    return VoidInfo(at: at.toLocal(), reason: reason, byName: _text(row['voided_by_name']));
+    return VoidInfo(
+        at: at.toLocal(), reason: reason, byName: _text(row['voided_by_name']));
   }
 }
 
@@ -174,7 +177,11 @@ class ImmunizationRecord {
     final code = row['vaccine_code']?.toString();
     final dose = _int(row['dose_number']);
     final date = parseChildDate(row['date_given']);
-    if (id == null || childId == null || code == null || dose == null || date == null) {
+    if (id == null ||
+        childId == null ||
+        code == null ||
+        dose == null ||
+        date == null) {
       return null;
     }
     return ImmunizationRecord(
@@ -250,8 +257,11 @@ class GrowthMeasurement {
 
 DateTime? parseChildDate(Object? value) {
   if (value == null) return null;
-  final parsed = value is DateTime ? value : DateTime.tryParse(value.toString());
-  return parsed == null ? null : DateTime(parsed.year, parsed.month, parsed.day);
+  final parsed =
+      value is DateTime ? value : DateTime.tryParse(value.toString());
+  return parsed == null
+      ? null
+      : DateTime(parsed.year, parsed.month, parsed.day);
 }
 
 double? _double(Object? value) =>

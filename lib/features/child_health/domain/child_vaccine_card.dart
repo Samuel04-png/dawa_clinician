@@ -56,10 +56,12 @@ class VaccineAgeGroup {
   final int ageInDays;
   final List<VaccineDoseView> doses;
 
-  bool get allGiven => doses.every((dose) => dose.status == VaccineDoseStatus.given);
+  bool get allGiven =>
+      doses.every((dose) => dose.status == VaccineDoseStatus.given);
 
   bool get isPast => doses.every((dose) =>
-      dose.status == VaccineDoseStatus.given || dose.status == VaccineDoseStatus.missed);
+      dose.status == VaccineDoseStatus.given ||
+      dose.status == VaccineDoseStatus.missed);
 }
 
 /// A read-only view of one child's card, derived from the active schedule and
@@ -73,7 +75,9 @@ class ChildVaccineCard {
     required List<VaccineScheduleEntry> schedule,
     required List<ImmunizationRecord> records,
     required DateTime today,
-    Set<ChildScheduleCategory> categories = const {ChildScheduleCategory.vaccine},
+    Set<ChildScheduleCategory> categories = const {
+      ChildScheduleCategory.vaccine
+    },
     int overdueGraceDays = ChildVaccineRules.clinicianOverdueGraceDays,
   }) {
     final day = DateTime(today.year, today.month, today.day);
@@ -85,14 +89,16 @@ class ChildVaccineCard {
         given[record.key] = record;
       }
     }
-    final ordered = schedule.where((e) => categories.contains(e.category)).toList()
-      ..sort((a, b) {
-        final age = a.ageInDays.compareTo(b.ageInDays);
-        return age != 0 ? age : a.displayOrder.compareTo(b.displayOrder);
-      });
+    final ordered =
+        schedule.where((e) => categories.contains(e.category)).toList()
+          ..sort((a, b) {
+            final age = a.ageInDays.compareTo(b.ageInDays);
+            return age != 0 ? age : a.displayOrder.compareTo(b.displayOrder);
+          });
     final doses = [
       for (final entry in ordered)
-        _view(entry, child.dateOfBirth, given[entry.key], day, ordered, overdueGraceDays),
+        _view(entry, child.dateOfBirth, given[entry.key], day, ordered,
+            overdueGraceDays),
     ];
     return ChildVaccineCard._(List.unmodifiable(doses), day);
   }
@@ -116,13 +122,15 @@ class ChildVaccineCard {
         all.any((other) =>
             other.vaccineCode == entry.vaccineCode &&
             other.doseNumber > entry.doseNumber &&
-            !today.isBefore(DateTime(dob.year, dob.month, dob.day + other.ageInDays)));
+            !today.isBefore(
+                DateTime(dob.year, dob.month, dob.day + other.ageInDays)));
     if (record != null) {
       status = VaccineDoseStatus.given;
     } else if (nextRoundDue) {
       status = VaccineDoseStatus.missed;
     } else if (entry.maxAgeInDays != null &&
-        today.isAfter(DateTime(dob.year, dob.month, dob.day + entry.maxAgeInDays!))) {
+        today.isAfter(
+            DateTime(dob.year, dob.month, dob.day + entry.maxAgeInDays!))) {
       status = VaccineDoseStatus.windowPassed;
     } else if (today.isAfter(due.add(Duration(days: graceDays)))) {
       status = VaccineDoseStatus.overdue;
@@ -191,7 +199,8 @@ class ChildVaccineCard {
     }
     final ages = byAge.keys.toList()..sort();
     return [
-      for (final age in ages) VaccineAgeGroup(ageInDays: age, doses: byAge[age]!),
+      for (final age in ages)
+        VaccineAgeGroup(ageInDays: age, doses: byAge[age]!),
     ];
   }
 }

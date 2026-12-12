@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '/backend/supabase/supabase_config.dart';
 import '/features/appointments/data/clinician_appointment_repository.dart';
@@ -28,10 +29,14 @@ class ChildHealthRepository {
   Future<List<VaccineScheduleEntry>> _schedule() async => _rows(await _request(
         () => _client
             .from('child_vaccine_schedule')
-            .select('vaccine_code,vaccine_name,dose_number,dose_label,age_in_days,display_order,active,category,max_age_in_days')
+            .select(
+                'vaccine_code,vaccine_name,dose_number,dose_label,age_in_days,display_order,active,category,max_age_in_days')
             .eq('active', true)
-            .order('display_order'),
-      )).map(VaccineScheduleEntry.fromMap).whereType<VaccineScheduleEntry>().toList();
+            .order('display_order', ascending: true),
+      ))
+          .map(VaccineScheduleEntry.fromMap)
+          .whereType<VaccineScheduleEntry>()
+          .toList();
 
   static const _immunizationColumns =
       'id,child_id,vaccine_code,dose_number,date_given,batch_number,facility_name,recorded_by_name,status,void_reason,voided_by_name,voided_at';
@@ -43,11 +48,15 @@ class ChildHealthRepository {
     final children = _rows(await _request(
       () => _client
           .from('children')
-          .select('id,mother_id,name,sex,date_of_birth,birth_weight_kg,birth_length_cm,place_of_birth,source_project,child_health_id')
+          .select(
+              'id,mother_id,name,sex,date_of_birth,birth_weight_kg,birth_length_cm,place_of_birth,source_project,child_health_id')
           .eq('mother_id', motherId)
           .isFilter('source_deleted_at', null)
           .order('date_of_birth', ascending: false),
-    )).map(ChildProfile.fromMap).whereType<ChildProfile>().toList();
+    ))
+        .map(ChildProfile.fromMap)
+        .whereType<ChildProfile>()
+        .toList();
     if (children.isEmpty) return const [];
     final results = await Future.wait<dynamic>([
       _schedule(),
@@ -81,26 +90,28 @@ class ChildHealthRepository {
     final childRow = await _request(
       () => _client
           .from('children')
-          .select('id,mother_id,name,sex,date_of_birth,birth_weight_kg,birth_length_cm,place_of_birth,source_project,child_health_id')
+          .select(
+              'id,mother_id,name,sex,date_of_birth,birth_weight_kg,birth_length_cm,place_of_birth,source_project,child_health_id')
           .eq('id', childId)
           .maybeSingle(),
     );
     final child = childRow == null
         ? null
         : ChildProfile.fromMap(Map<String, dynamic>.from(childRow));
-    if (child == null) throw const ChildHealthException('Child record not found.');
+    if (child == null)
+      throw const ChildHealthException('Child record not found.');
     final results = await Future.wait<dynamic>([
       _schedule(),
       _request(() => _client
           .from('child_immunizations')
           .select(_immunizationColumns)
           .eq('child_id', childId)
-          .order('date_given')),
+          .order('date_given', ascending: true)),
       _request(() => _client
           .from('child_growth_measurements')
           .select(_growthColumns)
           .eq('child_id', childId)
-          .order('measured_on')),
+          .order('measured_on', ascending: true)),
     ]);
     return ChildHealthRecord(
       child: child,
@@ -128,7 +139,7 @@ class ChildHealthRepository {
           .eq('appointment_type', 'child_immunization')
           .inFilter('status', ['pending', 'confirmed', 'rescheduled'])
           .lte('appointment_date', dateId(now))
-          .order('appointment_date'),
+          .order('appointment_date', ascending: true),
     ));
     return [
       for (final row in rows)
@@ -140,6 +151,47 @@ class ChildHealthRepository {
           ),
     ];
   }
+
+  /// Books the child's next clinic visit as a clinician appointment for the
+  /// mother. It appears in Appointments and, once the day passes without the
+  /// visit being completed, as a missed visit on the Home follow-up list.
+  Future<void> bookChildVisit({
+    required ChildProfile child,
+    required DateTime date,
+    required String startTime,
+    required List<String> doses,
+  }) async {
+    try {
+      final doctorId =
+          (await _request(() => _client.rpc('current_clinician_id')))
+              ?.toString();
+      if (doctorId == null || doctorId.isEmpty) {
+        throw const ChildHealthException(
+            'Your clinician profile is not set up, so the visit was not booked.');
+      }
+      await _request(() => _client.from('appointments').insert({
+            'id': const Uuid().v4(),
+            'doctor_id': doctorId,
+            'assigned_doctor_id': doctorId,
+            'patient_record_id': child.motherId,
+            'mother_id': child.motherId,
+            'source_project': 'clinician',
+            'appointment_type': 'child_immunization',
+            'appointment_date': dateId(date),
+            'start_time': startTime,
+            'status': 'confirmed',
+            'reason': childVisitReason(child.name, doses),
+            'payload': {'child_id': child.id},
+          }));
+    } on PostgrestException catch (error) {
+      throw ChildHealthException(messageFor(error));
+    }
+  }
+
+  static String childVisitReason(String childName, List<String> doses) =>
+      doses.isEmpty
+          ? 'Child clinic: $childName'
+          : 'Child clinic: $childName · ${doses.join(', ')}';
 
   /// Marks a child-health visit attended through the existing appointment
   /// status RPC, which syncs the change back to DawaMom.
@@ -159,46 +211,69 @@ class ChildHealthRepository {
     final results = await Future.wait<dynamic>([
       _request(() => _client
           .from('children')
-          .select('id,mother_id,name,sex,date_of_birth,birth_weight_kg,birth_length_cm,place_of_birth,source_project,child_health_id')
+          .select(
+              'id,mother_id,name,sex,date_of_birth,birth_weight_kg,birth_length_cm,place_of_birth,source_project,child_health_id')
           .isFilter('source_deleted_at', null)),
       _schedule(),
-      _request(() => _client.from('child_immunizations').select('$_immunizationColumns,clinic_id')),
-      _request(() => _client.from('child_growth_measurements').select('$_growthColumns,clinic_id')),
+      _request(() => _client
+          .from('child_immunizations')
+          .select('$_immunizationColumns,clinic_id')),
+      _request(() => _client
+          .from('child_growth_measurements')
+          .select('$_growthColumns,clinic_id')),
       _request(() => _client
           .from('appointments')
           .select('patient_record_id,appointment_date,status,reason')
           .eq('appointment_type', 'child_immunization')),
-      clinicOnly ? _request(() => _client.rpc('current_clinician_id')) : Future.value(null),
+      clinicOnly
+          ? _request(() => _client.rpc('current_clinician_id'))
+          : Future.value(null),
     ]);
-    var children = _rows(results[0]).map(ChildProfile.fromMap).whereType<ChildProfile>().toList();
+    var children = _rows(results[0])
+        .map(ChildProfile.fromMap)
+        .whereType<ChildProfile>()
+        .toList();
     final doseRows = _rows(results[2]);
     final growthRows = _rows(results[3]);
     if (clinicOnly) {
       final doctorId = results[5]?.toString();
       final clinicRows = doctorId == null
           ? const <Map<String, dynamic>>[]
-          : _rows(await _request(() => _client.from('doctor').select('clinic_id').eq('id', doctorId)));
-      final clinicId = clinicRows.isEmpty ? null : clinicRows.first['clinic_id']?.toString();
+          : _rows(await _request(() =>
+              _client.from('doctor').select('clinic_id').eq('id', doctorId)));
+      final clinicId =
+          clinicRows.isEmpty ? null : clinicRows.first['clinic_id']?.toString();
       final atClinic = {
         for (final row in [...doseRows, ...growthRows])
-          if (clinicId != null && row['clinic_id']?.toString() == clinicId) row['child_id'].toString(),
+          if (clinicId != null && row['clinic_id']?.toString() == clinicId)
+            row['child_id'].toString(),
       };
       children = children.where((c) => atClinic.contains(c.id)).toList();
     }
     final motherIds = children.map((c) => c.motherId).toSet().toList();
     final mothers = motherIds.isEmpty
         ? const <Map<String, dynamic>>[]
-        : _rows(await _request(() =>
-            _client.from('mother').select('id,name,phone_number').inFilter('id', motherIds)));
+        : _rows(await _request(() => _client
+            .from('mother')
+            .select('id,name,phone_number')
+            .inFilter('id', motherIds)));
     return ChildReportInput(
       children: children,
       schedule: results[1] as List<VaccineScheduleEntry>,
-      immunizations: doseRows.map(ImmunizationRecord.fromMap).whereType<ImmunizationRecord>().toList(),
-      measurements: growthRows.map(GrowthMeasurement.fromMap).whereType<GrowthMeasurement>().toList(),
+      immunizations: doseRows
+          .map(ImmunizationRecord.fromMap)
+          .whereType<ImmunizationRecord>()
+          .toList(),
+      measurements: growthRows
+          .map(GrowthMeasurement.fromMap)
+          .whereType<GrowthMeasurement>()
+          .toList(),
       mothers: {
         for (final m in mothers)
           m['id'].toString(): (
-            (m['name']?.toString().trim().isNotEmpty ?? false) ? m['name'].toString() : 'Unnamed patient',
+            (m['name']?.toString().trim().isNotEmpty ?? false)
+                ? m['name'].toString()
+                : 'Unnamed patient',
             m['phone_number']?.toString(),
           ),
       },
@@ -278,7 +353,8 @@ class ChildHealthRepository {
         'p_measured_on': dateId(draft.measuredOn),
         'p_weight_kg': draft.weightKg,
         'p_length_height_cm': draft.lengthHeightCm,
-        'p_measurement_position': draft.lengthHeightCm == null ? null : draft.position.name,
+        'p_measurement_position':
+            draft.lengthHeightCm == null ? null : draft.position.name,
         'p_muac_cm': draft.muacCm,
         // Sent only when entered, so recording still works on a database
         // that has not applied 202612060001 yet.
@@ -292,7 +368,8 @@ class ChildHealthRepository {
     required String reason,
   }) async {
     await _rpc('void_child_health_record', {
-      'p_kind': kind == ChildRecordKind.immunization ? 'immunization' : 'growth',
+      'p_kind':
+          kind == ChildRecordKind.immunization ? 'immunization' : 'growth',
       'p_record_id': recordId,
       'p_reason': reason.trim(),
     });
@@ -360,7 +437,10 @@ class ChildHealthRecord {
         schedule: schedule,
         records: immunizations,
         today: today,
-        categories: const {ChildScheduleCategory.vitaminA, ChildScheduleCategory.deworming},
+        categories: const {
+          ChildScheduleCategory.vitaminA,
+          ChildScheduleCategory.deworming
+        },
       );
 
   /// Every active row, used by the record-dose dialog.
@@ -372,8 +452,11 @@ class ChildHealthRecord {
         categories: ChildScheduleCategory.values.toSet(),
       );
 
+  /// Oldest first, whatever order the rows arrived in: the trend and charts
+  /// read the last entry as the latest measurement.
   List<GrowthMeasurement> get activeMeasurements =>
-      measurements.where((m) => !m.isVoided).toList();
+      measurements.where((m) => !m.isVoided).toList()
+        ..sort((a, b) => a.measuredOn.compareTo(b.measuredOn));
 }
 
 /// Form input for a growth measurement, validated before the network call with
@@ -409,7 +492,8 @@ class MeasurementDraft {
 
   String? validate({required DateTime dateOfBirth, required DateTime now}) {
     final today = DateTime(now.year, now.month, now.day);
-    if (measuredOn.isAfter(today)) return 'The measurement date cannot be in the future.';
+    if (measuredOn.isAfter(today))
+      return 'The measurement date cannot be in the future.';
     if (measuredOn.isBefore(dateOfBirth)) {
       return 'The measurement date cannot be before the date of birth.';
     }
@@ -419,8 +503,10 @@ class MeasurementDraft {
         headCircumferenceCm == null) {
       return 'Enter at least one measurement.';
     }
-    bool outside(double? v, (double, double) r) => v != null && (v < r.$1 || v > r.$2);
-    if (outside(weightKg, weightRange)) return 'Weight must be between 0.5 and 30 kg.';
+    bool outside(double? v, (double, double) r) =>
+        v != null && (v < r.$1 || v > r.$2);
+    if (outside(weightKg, weightRange))
+      return 'Weight must be between 0.5 and 30 kg.';
     if (outside(lengthHeightCm, lengthRange)) {
       return 'Length or height must be between 30 and 125 cm.';
     }
