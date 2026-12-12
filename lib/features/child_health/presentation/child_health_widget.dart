@@ -1,3 +1,4 @@
+import '/components/clinical_care_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
@@ -155,7 +156,7 @@ class _ChildHealthWidgetState extends State<ChildHealthWidget> {
       await _repository.markVisitAttended(visit.id);
       if (mounted) _toast('Visit marked attended.');
     } on ChildHealthException catch (error) {
-      if (mounted) _toast(error.message);
+      if (mounted) showClinicalProblem(context, error.message);
     }
   }
 
@@ -231,8 +232,7 @@ class _ChildHealthWidgetState extends State<ChildHealthWidget> {
     }
   }
 
-  void _toast(String message) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(message)));
+  void _toast(String message) => showClinicalSaved(context, message);
 
   @override
   Widget build(BuildContext context) {

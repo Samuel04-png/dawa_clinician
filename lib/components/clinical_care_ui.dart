@@ -285,3 +285,36 @@ class FreshnessLine extends StatelessWidget {
     );
   }
 }
+
+/// One way to confirm a save across the clinician app: a success haptic and
+/// a floating message with a check, so staff do not have to look for it.
+void showClinicalSaved(BuildContext context, String message) {
+  ClinicalFeedback.success();
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: const Color(0xFF0F2E1C),
+      content: Row(children: [
+        const Icon(Icons.check_circle_rounded, color: Color(0xFF4ADE80), size: 20),
+        const SizedBox(width: 10),
+        Expanded(child: Text(message)),
+      ]),
+    ));
+}
+
+/// The error twin of [showClinicalSaved].
+void showClinicalProblem(BuildContext context, String message) {
+  ClinicalFeedback.error();
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: const Color(0xFF3B0D0D),
+      content: Row(children: [
+        const Icon(Icons.error_outline_rounded, color: Color(0xFFFCA5A5), size: 20),
+        const SizedBox(width: 10),
+        Expanded(child: Text(message)),
+      ]),
+    ));
+}

@@ -1,3 +1,4 @@
+import '/components/clinical_care_ui.dart';
 import 'package:flutter/material.dart';
 
 import '/components/dawa_design_system.dart';
@@ -212,15 +213,30 @@ class _ReferChildSheetState extends State<ReferChildSheet> {
           ],
           selected: {_urgency},
           showSelectedIcon: false,
+          // The selected segment takes the urgency's own colour, matching
+          // the chips on the referrals list.
           style: SegmentedButton.styleFrom(
             minimumSize: const Size(0, 48),
-            selectedBackgroundColor: DawaTokens.brandPrimaryPale,
-            selectedForegroundColor: DawaTokens.brandPrimary,
+            selectedBackgroundColor: switch (_urgency) {
+              ReferralUrgency.emergency => DawaTokens.statusDangerBg,
+              ReferralUrgency.urgent => DawaTokens.statusWarningBg,
+              _ => DawaTokens.brandPrimaryPale,
+            },
+            selectedForegroundColor: switch (_urgency) {
+              ReferralUrgency.emergency => DawaTokens.statusDangerText,
+              ReferralUrgency.urgent => DawaTokens.statusWarningText,
+              _ => DawaTokens.brandPrimary,
+            },
             side: const BorderSide(color: DawaTokens.borderStrong),
           ),
           onSelectionChanged: _saving
               ? null
-              : (value) => setState(() => _urgency = value.first),
+              : (value) {
+                  value.first == ReferralUrgency.emergency
+                      ? ClinicalFeedback.warn()
+                      : ClinicalFeedback.select();
+                  setState(() => _urgency = value.first);
+                },
         ),
         if (_urgency == ReferralUrgency.emergency) ...[
           const SizedBox(height: 8),
