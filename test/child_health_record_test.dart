@@ -171,7 +171,19 @@ void main() {
     final child = ChildProfile(
       id: 'c', motherId: 'm', name: 'S', sex: ChildSex.female, dateOfBirth: DateTime(2026, 10, 1));
     final card = ChildVaccineCard.build(
-      child: child, schedule: _schedule, records: const [], today: DateTime(2026, 10, 2));
-    expect(card.overdue.map((d) => d.entry.doseLabel), ['BCG', 'OPV 0']);
+      child: child, schedule: _schedule, records: const [], today: DateTime(2026, 11, 13));
+    expect(card.overdue.map((d) => d.entry.doseLabel), containsAll(['OPV 1', 'Penta 1']));
+  });
+
+  test('birth doses are due, not late, for the first 14 days', () {
+    final child = ChildProfile(
+      id: 'c', motherId: 'm', name: 'S', sex: ChildSex.female, dateOfBirth: DateTime(2026, 10, 1));
+    ChildVaccineCard at(DateTime day) =>
+        ChildVaccineCard.build(child: child, schedule: _schedule, records: const [], today: day);
+    final day3 = at(DateTime(2026, 10, 4));
+    expect(day3.overdue, isEmpty);
+    expect(day3.dueToday.map((d) => d.entry.doseLabel), ['BCG', 'OPV 0']);
+    expect(at(DateTime(2026, 10, 15)).overdue, isEmpty);
+    expect(at(DateTime(2026, 10, 16)).overdue.map((d) => d.entry.doseLabel), ['BCG', 'OPV 0']);
   });
 }
