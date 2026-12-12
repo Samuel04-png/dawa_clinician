@@ -1,3 +1,4 @@
+import 'package:pdf/widgets.dart' as pw show Barcode, BarcodeBar;
 import 'package:audioplayers/audioplayers.dart';
 import 'dart:async';
 
@@ -507,4 +508,24 @@ class ScanStatusChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Draws a QR code with the barcode library bundled through `pdf`.
+class ClinicalQrPainter extends CustomPainter {
+  ClinicalQrPainter(this.data, {this.color = const Color(0xFF0F172A)});
+  final String data;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    for (final e in pw.Barcode.qrCode().make(data, width: size.width, height: size.height)) {
+      if (e is pw.BarcodeBar && e.black) {
+        canvas.drawRect(Rect.fromLTWH(e.left, e.top, e.width, e.height), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(ClinicalQrPainter old) => old.data != data || old.color != color;
 }

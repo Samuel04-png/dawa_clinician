@@ -1,4 +1,5 @@
 import '/components/clinical_care_ui.dart';
+import '/features/child_health/presentation/child_health_book.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
@@ -33,7 +34,11 @@ class ChildHealthWidget extends StatefulWidget {
     this.reference,
     this.wrapInShell = true,
     this.referralRepository,
+    this.openBook = false,
   });
+
+  /// Opens on the Health book tab, e.g. after scanning the card's QR code.
+  final bool openBook;
 
   final String? childId;
   final ChildHealthRepository? repository;
@@ -58,7 +63,7 @@ class _ChildHealthWidgetState extends State<ChildHealthWidget> {
   late Future<(ChildHealthRecord, WhoGrowthReference)> _data = _load();
   late Future<List<BirthCorrection>> _corrections =
       _repository.loadBirthCorrections(widget.childId!);
-  int _tab = 0;
+  late int _tab = widget.openBook ? 2 : 0;
   GrowthIndicator _chart = GrowthIndicator.weightForAge;
   WhoGrowthReference? _reference;
 
@@ -280,12 +285,25 @@ class _ChildHealthWidgetState extends State<ChildHealthWidget> {
                   tabs: const [
                     ClinicalTab('Immunisation', icon: Icons.vaccines_outlined),
                     ClinicalTab('Growth', icon: Icons.monitor_weight_outlined),
+                    ClinicalTab('Health book', icon: Icons.menu_book_outlined),
                   ],
                   activeIndex: _tab,
-                  onSelected: (index) => setState(() => _tab = index),
+                  onSelected: (index) {
+                    ClinicalFeedback.select();
+                    setState(() => _tab = index);
+                  },
                 ),
                 const SizedBox(height: 16),
-                if (_tab == 0)
+                if (_tab == 2)
+                  ChildHealthBook(
+                    key: ValueKey('book-${record.child.id}'),
+                    record: record,
+                    today: DateTime.now(),
+                    onRecordVisit: () => _recordVisit(record),
+                    onRecordDose: (dose) => _recordDose(record, dose: dose.entry),
+                    onRecordMeasurement: () => _recordMeasurement(record),
+                  )
+                else if (_tab == 0)
                   _ImmunisationTab(
                     record: record,
                     onRecordVisit: () => _recordVisit(record),

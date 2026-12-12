@@ -635,7 +635,7 @@ Future<void> showInviteToDawaMomSheet(BuildContext context, PatientShellSummary 
               ),
               child: SizedBox.square(
                 dimension: 180,
-                child: CustomPaint(painter: _QrPainter(dawaMomInviteLink)),
+                child: CustomPaint(painter: ClinicalQrPainter(dawaMomInviteLink)),
               ),
             ),
           ),
@@ -689,20 +689,4 @@ Future<void> showInviteToDawaMomSheet(BuildContext context, PatientShellSummary 
   );
 }
 
-class _QrPainter extends CustomPainter {
-  _QrPainter(this.data);
-  final String data;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = const Color(0xFF0F172A);
-    for (final e in pw.Barcode.qrCode().make(data, width: size.width, height: size.height)) {
-      if (e is pw.BarcodeBar && e.black) {
-        canvas.drawRect(Rect.fromLTWH(e.left, e.top, e.width, e.height), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_QrPainter old) => old.data != data;
-}

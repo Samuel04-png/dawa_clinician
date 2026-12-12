@@ -255,6 +255,7 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           requireAuth: true,
           builder: (context, params) => ChildHealthWidget(
             childId: params.getParam('childId', ParamType.String),
+            openBook: params.getParam('view', ParamType.String) == 'book',
           ),
         ),
         FFRoute(
