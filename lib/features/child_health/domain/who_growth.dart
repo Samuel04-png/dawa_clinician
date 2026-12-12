@@ -38,8 +38,7 @@ enum GrowthIndicator {
 extension GrowthIndicatorInfo on GrowthIndicator {
   /// Charted against length or height (cm) rather than age.
   bool get byLength =>
-      this == GrowthIndicator.weightForLength ||
-      this == GrowthIndicator.weightForHeight;
+      this == GrowthIndicator.weightForLength || this == GrowthIndicator.weightForHeight;
 
   /// Weight-based indicators use WHO's restricted application beyond ±3 SD.
   bool get weightBased =>
@@ -108,9 +107,9 @@ class WhoGrowthReference {
 
   /// Loads once per app session from the asset bundle.
   static Future<WhoGrowthReference> load([AssetBundle? bundle]) =>
-      _cached ??= (bundle ?? rootBundle).loadString(assetPath).then((text) =>
-          WhoGrowthReference.fromJson(
-              jsonDecode(text) as Map<String, dynamic>));
+      _cached ??= (bundle ?? rootBundle)
+          .loadString(assetPath)
+          .then((text) => WhoGrowthReference.fromJson(jsonDecode(text) as Map<String, dynamic>));
 
   factory WhoGrowthReference.fromJson(Map<String, dynamic> json) {
     const keys = {
@@ -177,8 +176,7 @@ class WhoGrowthReference {
 
   /// WHO z-score. Weight-based indicators use WHO's restricted application
   /// beyond ±3 SD, where the distance between SD lines is held constant.
-  double? zScore(
-      GrowthIndicator indicator, ChildSex sex, double x, double value) {
+  double? zScore(GrowthIndicator indicator, ChildSex sex, double x, double value) {
     final point = lms(indicator, sex, x);
     if (point == null || value <= 0) return null;
     final z = point.zFor(value);
@@ -224,14 +222,7 @@ MuacZone? muacZone(double? muacCm, int ageMonths) {
   return MuacZone.green;
 }
 
-enum GrowthFlagKind {
-  underweight,
-  stunted,
-  wasted,
-  overweight,
-  headSmall,
-  headLarge
-}
+enum GrowthFlagKind { underweight, stunted, wasted, overweight, headSmall, headLarge }
 
 @immutable
 class GrowthFlag {
@@ -241,17 +232,14 @@ class GrowthFlag {
   final bool severe;
 
   String get label => switch (kind) {
-        GrowthFlagKind.underweight =>
-          severe ? 'Severely underweight' : 'Underweight',
+        GrowthFlagKind.underweight => severe ? 'Severely underweight' : 'Underweight',
         GrowthFlagKind.stunted => severe ? 'Severely stunted' : 'Stunted',
         GrowthFlagKind.wasted => severe ? 'Severely wasted' : 'Wasted',
         GrowthFlagKind.overweight => severe ? 'Obese' : 'Overweight',
-        GrowthFlagKind.headSmall => severe
-            ? 'Head circumference below −3 SD'
-            : 'Head circumference below −2 SD',
-        GrowthFlagKind.headLarge => severe
-            ? 'Head circumference above +3 SD'
-            : 'Head circumference above +2 SD',
+        GrowthFlagKind.headSmall =>
+          severe ? 'Head circumference below −3 SD' : 'Head circumference below −2 SD',
+        GrowthFlagKind.headLarge =>
+          severe ? 'Head circumference above +3 SD' : 'Head circumference above +2 SD',
       };
 }
 
@@ -291,31 +279,25 @@ class GrowthAssessment {
 
   List<GrowthFlag> get flags => [
         if (waz != null && waz! < GrowthThresholds.below)
-          GrowthFlag(GrowthFlagKind.underweight,
-              severe: waz! < GrowthThresholds.severe),
+          GrowthFlag(GrowthFlagKind.underweight, severe: waz! < GrowthThresholds.severe),
         if (haz != null && haz! < GrowthThresholds.below)
-          GrowthFlag(GrowthFlagKind.stunted,
-              severe: haz! < GrowthThresholds.severe),
+          GrowthFlag(GrowthFlagKind.stunted, severe: haz! < GrowthThresholds.severe),
         if (whz != null && whz! < GrowthThresholds.below)
-          GrowthFlag(GrowthFlagKind.wasted,
-              severe: whz! < GrowthThresholds.severe),
+          GrowthFlag(GrowthFlagKind.wasted, severe: whz! < GrowthThresholds.severe),
         if (_overweightZ != null && _overweightZ! > GrowthThresholds.above)
           GrowthFlag(GrowthFlagKind.overweight,
               severe: _overweightZ! > GrowthThresholds.severeAbove),
         if (hcz != null && hcz! < GrowthThresholds.below)
-          GrowthFlag(GrowthFlagKind.headSmall,
-              severe: hcz! < GrowthThresholds.severe),
+          GrowthFlag(GrowthFlagKind.headSmall, severe: hcz! < GrowthThresholds.severe),
         if (hcz != null && hcz! > GrowthThresholds.above)
-          GrowthFlag(GrowthFlagKind.headLarge,
-              severe: hcz! > GrowthThresholds.severeAbove),
+          GrowthFlag(GrowthFlagKind.headLarge, severe: hcz! > GrowthThresholds.severeAbove),
       ];
 
   /// WHO uses weight-for-length/height for overweight; BMI-for-age when
   /// weight-for-length/height is out of table range.
   double? get _overweightZ => whz ?? baz;
 
-  bool get withinReference =>
-      flags.isEmpty && muac != MuacZone.red && muac != MuacZone.yellow;
+  bool get withinReference => flags.isEmpty && muac != MuacZone.red && muac != MuacZone.yellow;
 
   /// The lowest z-score, used for the mother's plain-language status.
   double? get lowest {
@@ -329,11 +311,9 @@ class GrowthAssessment {
     required WhoGrowthReference reference,
   }) {
     final dob = child.dateOfBirth;
-    final ageDays = measurement.measuredOn
-        .difference(
-          DateTime(dob.year, dob.month, dob.day),
-        )
-        .inDays;
+    final ageDays = measurement.measuredOn.difference(
+      DateTime(dob.year, dob.month, dob.day),
+    ).inDays;
     final underTwo = ageDays < GrowthThresholds.lengthToHeightAgeDays;
     double? length = measurement.lengthHeightCm;
     if (length != null) {
@@ -347,9 +327,8 @@ class GrowthAssessment {
     }
     final inRange = ageDays >= 0 && ageDays <= 1856;
     final weight = measurement.weightKg;
-    final whzIndicator = underTwo
-        ? GrowthIndicator.weightForLength
-        : GrowthIndicator.weightForHeight;
+    final whzIndicator =
+        underTwo ? GrowthIndicator.weightForLength : GrowthIndicator.weightForHeight;
     final months = _completedMonths(dob, measurement.measuredOn);
     final head = measurement.headCircumferenceCm;
     final bmi = weight != null && length != null && length > 0
@@ -358,24 +337,22 @@ class GrowthAssessment {
     return GrowthAssessment(
       ageDays: ageDays,
       waz: inRange && weight != null
-          ? reference.zScore(GrowthIndicator.weightForAge, child.sex,
-              ageDays.toDouble(), weight)
+          ? reference.zScore(GrowthIndicator.weightForAge, child.sex, ageDays.toDouble(), weight)
           : null,
       haz: inRange && length != null
-          ? reference.zScore(GrowthIndicator.lengthHeightForAge, child.sex,
-              ageDays.toDouble(), length)
+          ? reference.zScore(
+              GrowthIndicator.lengthHeightForAge, child.sex, ageDays.toDouble(), length)
           : null,
       whz: inRange && weight != null && length != null
           ? reference.zScore(whzIndicator, child.sex, length, weight)
           : null,
       whzIndicator: length == null ? null : whzIndicator,
       hcz: inRange && head != null
-          ? reference.zScore(GrowthIndicator.headCircumferenceForAge, child.sex,
-              ageDays.toDouble(), head)
+          ? reference.zScore(
+              GrowthIndicator.headCircumferenceForAge, child.sex, ageDays.toDouble(), head)
           : null,
       baz: inRange && bmi != null
-          ? reference.zScore(
-              GrowthIndicator.bmiForAge, child.sex, ageDays.toDouble(), bmi)
+          ? reference.zScore(GrowthIndicator.bmiForAge, child.sex, ageDays.toDouble(), bmi)
           : null,
       bmi: bmi,
       adjustedLengthCm: length,
@@ -391,18 +368,12 @@ class GrowthAssessment {
 }
 
 /// Calm wording for the mother. Never a diagnosis.
-enum MotherGrowthStatus {
-  growingWell,
-  belowRange,
-  wellBelowRange,
-  notEnoughData
-}
+enum MotherGrowthStatus { growingWell, belowRange, wellBelowRange, notEnoughData }
 
 MotherGrowthStatus motherGrowthStatus(GrowthAssessment? assessment) {
   final lowest = assessment?.lowest;
   if (lowest == null) return MotherGrowthStatus.notEnoughData;
-  if (lowest < GrowthThresholds.severe)
-    return MotherGrowthStatus.wellBelowRange;
+  if (lowest < GrowthThresholds.severe) return MotherGrowthStatus.wellBelowRange;
   if (lowest < GrowthThresholds.below) return MotherGrowthStatus.belowRange;
   return MotherGrowthStatus.growingWell;
 }
