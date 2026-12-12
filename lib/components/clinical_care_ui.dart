@@ -1,3 +1,4 @@
+import 'package:audioplayers/audioplayers.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -20,17 +21,34 @@ abstract final class ClinicalMotion {
           : duration;
 }
 
-/// Haptics for the clinician app. No sounds: clinics are shared rooms.
-/// On by default; the clinician can turn them off in Settings.
+/// Haptics and sounds for the clinician app. Both are on by default and each
+/// has its own switch in Settings. Sounds play only for meaningful moments:
+/// a save, a milestone, an error. Taps and selections stay silent.
 abstract final class ClinicalFeedback {
   static const _key = 'clinical_haptics_enabled';
+  static const _soundKey = 'clinical_sound_enabled';
   static final ValueNotifier<bool> enabled = ValueNotifier<bool>(true);
+  static final ValueNotifier<bool> soundEnabled = ValueNotifier<bool>(true);
   static bool _loaded = false;
   static DateTime? _last;
+  static DateTime? _lastSound;
+  static AudioPlayer? _player;
 
   /// Tests record what would have played here instead of calling the platform.
   @visibleForTesting
   static void Function(String kind)? debugSink;
+
+  /// Tests record sound assets here instead of playing them.
+  @visibleForTesting
+  static void Function(String asset)? debugSoundSink;
+
+  /// The bundled sound for a feedback kind, or null for silent kinds.
+  static String? soundFor(String kind) => switch (kind) {
+        'success' => 'audios/sounds/notification_03.mp3',
+        'milestone' => 'audios/sounds/notification_05.mp3',
+        'error' => 'audios/sounds/error_notification.mp3',
+        _ => null,
+      };
 
   static Future<void> load() async {
     if (_loaded) return;
@@ -38,6 +56,7 @@ abstract final class ClinicalFeedback {
     try {
       final prefs = await SharedPreferences.getInstance();
       enabled.value = prefs.getBool(_key) ?? true;
+      soundEnabled.value = prefs.getBool(_soundKey) ?? true;
     } catch (_) {}
   }
 
@@ -49,30 +68,63 @@ abstract final class ClinicalFeedback {
     } catch (_) {}
   }
 
+  static Future<void> setSoundEnabled(bool value) async {
+    soundEnabled.value = value;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_soundKey, value);
+    } catch (_) {}
+  }
+
   static void tap() => _play('tap');
   static void select() => _play('select');
   static void success() => _play('success');
+  static void milestone() => _play('milestone');
   static void warn() => _play('warn');
   static void error() => _play('error');
 
   @visibleForTesting
-  static void reset() => _last = null;
+  static void reset() {
+    _last = null;
+    _lastSound = null;
+  }
 
   static void _play(String kind) {
     unawaited(load());
-    if (!enabled.value) return;
     final now = DateTime.now();
+    _sound(kind, now);
+    if (!enabled.value) return;
     if (_last != null && now.difference(_last!) < const Duration(milliseconds: 120)) return;
     _last = now;
     final sink = debugSink;
     if (sink != null) return sink(kind);
     final Future<void> Function() call = switch (kind) {
       'select' => HapticFeedback.selectionClick,
-      'success' => HapticFeedback.mediumImpact,
+      'success' || 'milestone' => HapticFeedback.mediumImpact,
       'error' => HapticFeedback.heavyImpact,
       _ => HapticFeedback.lightImpact,
     };
     unawaited(call().catchError((_) {}));
+  }
+
+  static void _sound(String kind, DateTime now) {
+    final asset = soundFor(kind);
+    if (asset == null || !soundEnabled.value) return;
+    if (_lastSound != null && now.difference(_lastSound!) < const Duration(milliseconds: 600)) return;
+    _lastSound = now;
+    final sink = debugSoundSink;
+    if (sink != null) return sink(asset);
+    if (debugSink != null) return; // never touch the platform in tests
+    unawaited(() async {
+      try {
+        final player = _player ??= AudioPlayer()
+          ..setReleaseMode(ReleaseMode.stop);
+        await player.stop();
+        await player.play(AssetSource(asset), volume: 0.6);
+      } catch (_) {
+        // A missing speaker or codec never blocks the clinical action.
+      }
+    }());
   }
 }
 

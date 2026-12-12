@@ -143,12 +143,34 @@ class _ProfileWidgetState extends State<ProfileWidget> {
                                           Icons.vibration_rounded),
                                       title: const Text('Haptic feedback'),
                                       subtitle: const Text(
-                                          'A light tap when you save, select or open a record. No sounds.'),
+                                          'A light tap when you save, select or open a record.'),
                                       value: on,
                                       onChanged: (value) async {
                                         await ClinicalFeedback.setEnabled(
                                             value);
                                         if (value) ClinicalFeedback.select();
+                                      },
+                                    ),
+                                  ),
+                                  ValueListenableBuilder<bool>(
+                                    valueListenable:
+                                        ClinicalFeedback.soundEnabled,
+                                    builder: (context, on, _) =>
+                                        SwitchListTile.adaptive(
+                                      key: const ValueKey('settings-sound'),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                              horizontal: 16),
+                                      secondary: const Icon(
+                                          Icons.volume_up_rounded),
+                                      title: const Text('Sounds'),
+                                      subtitle: const Text(
+                                          'A short chime when a record saves, and an alert sound for errors.'),
+                                      value: on,
+                                      onChanged: (value) async {
+                                        await ClinicalFeedback.setSoundEnabled(
+                                            value);
+                                        if (value) ClinicalFeedback.success();
                                       },
                                     ),
                                   ),
