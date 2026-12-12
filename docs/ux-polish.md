@@ -71,10 +71,19 @@ No packages added. Haptics and sounds (both on by default, each with a Settings 
   - tapping a row opens the detail: measurements, findings, gestational age, confidence, notes and the image
     when one exists
   - if one type fails to load, a notice says so instead of showing "no scans"
-- **Needs Samuel's decision, not changed**: RLS lets a clinician read **only the scans they recorded**
-  (`user_id = auth.uid()` on cervical and ultrasound, and the anemia assignment check). A colleague at the same
-  clinic won't see them in the Scans tab. Showing clinic-wide scan history needs a reviewed migration adding a
-  clinic-scoped SELECT policy. I didn't write or apply one.
+- **Clinic-wide scan history: migration drafted, NEEDS SAMUEL'S OK TO DEPLOY.**
+  `supabase/migrations/202612120002_clinic_shared_scan_read.sql` adds one read-only SELECT policy to each of
+  cervical, ultrasound and anemia. A clinician can read scans for any patient they can already see under
+  per-clinic access (`can_access_mother` from 202612070001, so this also covers admins and district officers).
+  It also matches cervical scans saved under the mother's external DawaMom id. Inserts, updates and deletes
+  stay with the recorder, and anon gets nothing.
+  - Test: `supabase/tests/clinic_shared_scan_read.sql` (rolled back). It proves a same-clinic colleague sees the
+    scans, another clinic and anon see none, and a colleague cannot edit or delete them. It failed before the
+    migration and passes after it on the local DB.
+  - Applied to the **local** DB only. Not pushed and not deployed.
+  - Note: on the local DB, `supabase/tests/clinic_scoped_access.sql` fails at "anon can query mothers"
+    because the local DB grants anon SELECT on `mother`. That is local drift and not part of this change.
+    Check the same grant on production before deploying.
 
 ### Digital under-five health book and the card QR (added 12 Dec)
 - **Health book** tab on the child record (`child_health_book.dart`), in our own design: a warm record page
