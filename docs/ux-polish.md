@@ -2,7 +2,7 @@
 
 Branch `feature/ux-polish-clinician` (local commits only, not pushed or deployed).
 UI and UX changes only. No change to clinical logic, vaccine schedules, sync, RLS or data models.
-No packages added. Haptics only, with no sounds.
+No packages added. Haptics and sounds (both on by default, each with a Settings switch).
 
 ## What changed
 
@@ -45,7 +45,54 @@ No packages added. Haptics only, with no sounds.
   Ask your clinic admin to assign the mothers you screen." The RLS is unchanged.
 - **Sidebar**: a brand bar grows in beside the current page.
 
-### Feel
+### Sounds (added 12 Dec, approved by Samuel)
+- `audioplayers` was added, approved by Samuel. The three DawaMom sounds are bundled in `assets/audios/sounds/`.
+- A chime plays on save, another on a milestone, and an alert on an error. Taps and selections stay silent.
+  Sounds are throttled to one per 600 ms. Sound is **on by default**, and Settings has a **Sounds** switch next to
+  **Haptic feedback**.
+
+### Scans in the patient record (added 12 Dec)
+- **Every scan type is already saved linked to the patient.**
+
+  | Table | Field |
+  |---|---|
+  | `cacx_screening_results` | `patient_id` |
+  | `ultrasound_scan_records` | `patient_id` (FK to `mother.id`) |
+  | `anemia_screening_records` | `patient_id` |
+
+- **Fixed a lookup gap (read only)**: cervical scans started from the record were saved under the mother's
+  clinic reference, while scans started from the Cervical module were saved under her row id. The record only
+  searched the first, so the Scans tab now searches both ids. There is no data change.
+- **Scans tab** (was "Screenings"):
+  - shows the latest cervical result
+  - one history for every type, with All / Cervical / Ultrasound / Anemia filter chips and counts, newest first
+  - each row shows date and time, result, a status chip in the risk colour, the source (Dawa device / Online),
+    and who recorded it (You / Another clinician)
+  - tapping a row opens the detail: measurements, findings, gestational age, confidence, notes and the image
+    when one exists
+  - if one type fails to load, a notice says so instead of showing "no scans"
+- **Needs Samuel's decision, not changed**: RLS lets a clinician read **only the scans they recorded**
+  (`user_id = auth.uid()` on cervical and ultrasound, and the anemia assignment check). A colleague at the same
+  clinic won't see them in the Scans tab. Showing clinic-wide scan history needs a reviewed migration adding a
+  clinic-scoped SELECT policy. I didn't write or apply one.
+
+### Digital under-five health book and the card QR (added 12 Dec)
+- **Health book** tab on the child record (`child_health_book.dart`), in our own design: a warm record page
+  with ruled rows.
+  - **Identity band**: name, age, date of birth, mother, a "doses due now" chip, "Linked to DawaMom", and the
+    **Child Health ID QR** (the same code the printed card carries).
+  - **01 Birth**: date, sex, weight with a low-birth-weight flag, length, place, who registered.
+  - **02 Immunisation register**: antigen, due date, a dated **GIVEN stamp**, batch, given by and facility,
+    grouped by visit age. Late and due doses have a one-tap **Record**.
+  - **03 Vitamin A and deworming**, and **04 Growth record** (weight, length, MUAC, head), with Add measurement.
+  - "Update the book: record today's visit" uses the existing visit dialog.
+  - Motion: sections settle in one after another and stamps press in. Under reduced motion they appear at once.
+- **Scan → book → update**:
+  - Find a child › Scan QR has a viewfinder with corner brackets and a sweeping line.
+  - A scanned `dawa-child:` code plays a haptic, shows the match, then opens the child's **health book**
+    automatically.
+  - Typed IDs show the match with an **Open health book** button.
+  - Lookup uses the existing `findByHealthId` RPC and audit. RLS is unchanged.
 - `ClinicalFeedback` provides haptics on rows, filters, tabs, actions and saves. It is on by default,
   with a **Haptic feedback** switch in Settings.
 - One confirmation for saves (success haptic plus a check) and one for errors.
@@ -78,10 +125,10 @@ script. Side by side (old on top) in `Dawa_work/phase2_compare/`:
 | QR in the invite sheet | Drawn with the `barcode` library already bundled through `pdf` | Apache-2.0 (existing dependency) |
 | Icons | Material / Phosphor (existing) | Existing |
 
-No Lottie files or sounds were added to the clinician app.
+Sounds: notification_03, notification_05 and error_notification (from DawaMom). Approved for use by Samuel, 2026-12-12. No Lottie files.
 
 ## Tests
-- `flutter test`: 711 pass, 11 fail. The same 11 fail on the base commit; I compared the lists test by
+- `flutter test`: 718 pass, 11 fail. The same 11 fail on the base commit; I compared the lists test by
   test, so none are new.
 - Updated tests for the new layout and copy:
   - `patient_pages_audit_test.dart`: open the Screenings tab, "Record visit", short id
@@ -91,6 +138,7 @@ No Lottie files or sounds were added to the clinician app.
   - short codes
   - the shell with DawaMom data, without DawaMom data, and on a phone
   - `ClinicalFeedback`
+- New `test/clinical_feedback_sound_test.dart`, `test/patient_scans_test.dart` and `test/child_health_book_test.dart`.
 - New `test/scan_status_chip_test.dart`: every stage at 320 px, and Try again on Failed only.
 - Copy updated in `offline_status_banner_test.dart`, `anemia_workflow_test.dart` and `cacx_device_connection_test.dart`.
 
@@ -106,3 +154,6 @@ No Lottie files or sounds were added to the clinician app.
 - Haptics on a real device (web has none).
 - Scan chips were checked by widget test and screenshot. The live Uploading/Analysing states need a real
   Dawa device or scanner.
+- **Local web build**: `flutter build web` left `assets/who_growth/` empty in the output, so the child record
+  showed "Child record unavailable" on the local web preview until the file was copied in. Check the release web
+  build before shipping the web version. Phone builds are not affected.
