@@ -20,3 +20,6 @@ verify_jwt = false
 
 [functions.sync-dawa-mom-child]
 verify_jwt = false
+
+[functions.sync-dawa-mom-care-item]
+verify_jwt = false
