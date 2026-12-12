@@ -1,6 +1,9 @@
 import '/auth/firebase_auth/auth_util.dart';
 import '/backend/backend.dart';
-import '/components/admin_pin_confirmation/admin_pin_confirmation_widget.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
+import '/backend/supabase/supabase_config.dart';
+import '/components/clinical_care_ui.dart';
+import '/features/clinic_access/data/clinic_access_repository.dart';
 import '/flutter_flow/flutter_flow_animations.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
@@ -15,7 +18,15 @@ import 'admin_create_account_model.dart';
 export 'admin_create_account_model.dart';
 
 class AdminCreateAccountWidget extends StatefulWidget {
-  const AdminCreateAccountWidget({super.key});
+  const AdminCreateAccountWidget({super.key, this.isAdmin, this.createAccount});
+
+  /// Whether the signed-in user is an administrator (auth app_metadata role).
+  /// Injected in tests.
+  final Future<bool> Function()? isAdmin;
+
+  /// Creates the clinician sign-in through the admin-only edge function.
+  /// Returns an error message, or null on success. Injected in tests.
+  final Future<String?> Function(String email, String password)? createAccount;
 
   static String routeName = 'AdminCreateAccount';
   static String routePath = '/adminCreateAccount';
@@ -33,40 +44,117 @@ class _AdminCreateAccountWidgetState extends State<AdminCreateAccountWidget>
 
   final animationsMap = <String, AnimationInfo>{};
 
+  late Future<bool> _adminFuture;
+  bool _creating = false;
+
+  static Future<bool> _checkAdmin() async {
+    try {
+      return await ClinicAccessRepository().isAdmin();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<String?> _createViaFunction(String email, String password) async {
+    try {
+      final response = await supabaseClient.functions.invoke(
+        'admin-create-clinician',
+        body: {'email': email, 'password': password},
+      );
+      final data = response.data;
+      if (data is Map && data['ok'] == true) return null;
+      return data is Map && data['error'] is String
+          ? data['error'] as String
+          : 'Could not create the account.';
+    } on FunctionException catch (e) {
+      final details = e.details;
+      return details is Map && details['error'] is String
+          ? details['error'] as String
+          : 'Could not create the account.';
+    } catch (_) {
+      return 'Could not reach the server. Check the connection and try again.';
+    }
+  }
+
+  Future<void> _create() async {
+    if (_creating) return;
+    final email = _model.emailTextController.text.trim();
+    final password = _model.passwordTextController.text;
+    if (password != _model.confirmPasswordTextController.text) {
+      ClinicalFeedback.error();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The two passwords don’t match.')),
+      );
+      return;
+    }
+    setState(() => _creating = true);
+    final error = await (widget.createAccount ?? _createViaFunction)(email, password);
+    if (!mounted) return;
+    setState(() => _creating = false);
+    if (error != null) {
+      ClinicalFeedback.error();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    ClinicalFeedback.success();
+    _model.emailTextController?.clear();
+    _model.passwordTextController?.clear();
+    _model.confirmPasswordTextController?.clear();
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('admin-account-created'),
+        title: const Text('Account created'),
+        content: Text(
+            '$email can now sign in with the password you set, then finish their profile. '
+            'Assign their clinic in Settings › Clinic access.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done')),
+        ],
+      ),
+    );
+  }
+
+  Widget _locked(BuildContext context) => Scaffold(
+        key: const ValueKey('admin-create-locked'),
+        appBar: AppBar(title: const Text('Create clinician account')),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.admin_panel_settings_outlined, size: 44),
+                  const SizedBox(height: 16),
+                  Text('Only an administrator can create accounts',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Sign in with an administrator account, or ask your clinic administrator to create one for you.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  OutlinedButton(
+                    onPressed: () => context.safePop(),
+                    child: const Text('Back'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
   @override
   void initState() {
     super.initState();
     _model = createModel(context, () => AdminCreateAccountModel());
 
-    // On page load action.
-    SchedulerBinding.instance.addPostFrameCallback((_) async {
-      while (mounted && FFAppState().adminPin != '123456') {
-        await showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (dialogContext) {
-            return Dialog(
-              elevation: 0,
-              insetPadding: EdgeInsets.zero,
-              backgroundColor: Colors.transparent,
-              alignment: AlignmentDirectional(0.0, 0.0)
-                  .resolve(Directionality.of(context)),
-              child: GestureDetector(
-                onTap: () {
-                  FocusScope.of(dialogContext).unfocus();
-                  FocusManager.instance.primaryFocus?.unfocus();
-                },
-                child: AdminPinConfirmationWidget(),
-              ),
-            );
-          },
-        );
-
-        if (!mounted) {
-          return;
-        }
-      }
-    });
+    // Only a signed-in administrator may create accounts (no shared PIN).
+    _adminFuture = (widget.isAdmin ?? _checkAdmin)();
 
     _model.emailTextController ??= TextEditingController();
     _model.textFieldFocusNode1 ??= FocusNode();
@@ -137,7 +225,17 @@ class _AdminCreateAccountWidgetState extends State<AdminCreateAccountWidget>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+        future: _adminFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          }
+          return snapshot.data == true ? _buildForm(context) : _locked(context);
+        },
+      );
+
+  Widget _buildForm(BuildContext context) {
     context.watch<FFAppState>();
 
     return Builder(
@@ -639,90 +737,9 @@ class _AdminCreateAccountWidgetState extends State<AdminCreateAccountWidget>
                                     ),
                                     FFButtonWidget(
                                       onPressed: () async {
-                                        GoRouter.of(context).prepareAuthEvent();
-                                        if (_model
-                                                .passwordTextController.text !=
-                                            _model.confirmPasswordTextController
-                                                .text) {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                'Passwords don\'t match!',
-                                              ),
-                                            ),
-                                          );
-                                          return;
-                                        }
-
-                                        final user = await authManager
-                                            .createAccountWithEmail(
-                                          context,
-                                          _model.emailTextController.text,
-                                          _model.passwordTextController.text,
-                                        );
-                                        if (user == null) {
-                                          return;
-                                        }
-
-                                        final userId = user.uid;
-                                        if (userId == null || userId.isEmpty) {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                'Could not finish creating the account. Please try signing in.',
-                                              ),
-                                            ),
-                                          );
-                                          return;
-                                        }
-
-                                        final userReference =
-                                            UserRecord.collection.doc(userId);
-
-                                        try {
-                                          await userReference.set(
-                                            createUserRecordData(
-                                              role: 'clinician',
-                                              createdTime: FFAppState()
-                                                  .motherCreatedTime,
-                                            ),
-                                            SetOptions(merge: true),
-                                          );
-
-                                          await DoctorRecord.collection
-                                              .doc()
-                                              .set(createDoctorRecordData(
-                                                userId: userReference,
-                                              ));
-                                        } catch (e) {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                'Could not finish setting up the account. Please try again.',
-                                              ),
-                                            ),
-                                          );
-                                          return;
-                                        }
-
-                                        context.goNamedAuth(
-                                          CompleteClincianRegWidget.routeName,
-                                          context.mounted,
-                                          extra: <String, dynamic>{
-                                            kTransitionInfoKey: TransitionInfo(
-                                              hasTransition: true,
-                                              transitionType:
-                                                  PageTransitionType.fade,
-                                              duration:
-                                                  Duration(milliseconds: 0),
-                                            ),
-                                          },
-                                        );
+                                        await _create();
                                       },
-                                      text: 'Create Account',
+                                      text: _creating ? 'Creating…' : 'Create Account',
                                       options: FFButtonOptions(
                                         width: 300.0,
                                         height: 40.0,
