@@ -71,7 +71,9 @@ No packages added. Haptics and sounds (both on by default, each with a Settings 
   - tapping a row opens the detail: measurements, findings, gestational age, confidence, notes and the image
     when one exists
   - if one type fails to load, a notice says so instead of showing "no scans"
-- **Clinic-wide scan history: migration drafted, NEEDS SAMUEL'S OK TO DEPLOY.**
+- **Clinic-wide scan history: DEPLOYED to Clinician production on 12 Dec 2026 with Samuel's typed approval.**
+  Backup first: `Dawa_work/prod_backups_20261212_scans`. Afterwards, production showed the 3 new policies,
+  RLS still on, and no policy open to anon or public.
   `supabase/migrations/202612120002_clinic_shared_scan_read.sql` adds one read-only SELECT policy to each of
   cervical, ultrasound and anemia. A clinician can read scans for any patient they can already see under
   per-clinic access (`can_access_mother` from 202612070001, so this also covers admins and district officers).
@@ -80,7 +82,6 @@ No packages added. Haptics and sounds (both on by default, each with a Settings 
   - Test: `supabase/tests/clinic_shared_scan_read.sql` (rolled back). It proves a same-clinic colleague sees the
     scans, another clinic and anon see none, and a colleague cannot edit or delete them. It failed before the
     migration and passes after it on the local DB.
-  - Applied to the **local** DB only. Not pushed and not deployed.
   - Note: on the local DB, `supabase/tests/clinic_scoped_access.sql` fails at "anon can query mothers"
     because the local DB grants anon SELECT on `mother`. That is local drift and not part of this change.
     Check the same grant on production before deploying.
