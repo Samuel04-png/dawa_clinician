@@ -41,3 +41,15 @@ Admins can edit the rows without an app release.
   refused for same-clinic without `hiv_care`, other clinic and admin, no
   direct table reads, append-only log, neutral sync payload, self-report
   rules, nothing while off. **Not run yet** (local Docker was down).
+
+## Switched on 13 Dec 2026
+- Dr Kalisto approved; DB tests passed locally first; both projects backed
+  up (prod_backups_20261213_hiv, owner-only, not in git).
+- Applied 202612120009, 202612120010, 202612130001. Flag `hiv_followup` ON.
+- All 34 clinician accounts were given `hiv_care` (Samuel's decision), each
+  logged as `grant_hiv_care`. The 6 accounts with no clinic see no records.
+- Grant one later account: in Supabase Auth, set its app metadata
+  `"hiv_care": true`, or run
+  `update auth.users set raw_app_meta_data = raw_app_meta_data || '{"hiv_care": true}' where email = '<email>';`
+  Remove with `raw_app_meta_data - 'hiv_care'`.
+- Switch off: `update app_feature_flags set enabled = false where key = 'hiv_followup';`
