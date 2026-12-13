@@ -67,29 +67,44 @@ class _HivFollowupCardState extends State<HivFollowupCard> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _header(),
-                  if (_open) ...[
-                    const SizedBox(height: DawaTokens.space3),
-                    FutureBuilder<HivFollowupRecord>(
-                      future: _record,
-                      builder: (context, snapshot) {
-                        if (snapshot.connectionState != ConnectionState.done) {
-                          return Text('Loading…',
-                              style: DawaTextStyles.secondary);
-                        }
-                        if (snapshot.hasError || !snapshot.hasData) {
-                          return ClinicalEmptyState(
-                            surface: false,
-                            icon: Icons.cloud_off_outlined,
-                            title: 'Follow-up unavailable',
-                            message: 'Check your connection and try again.',
-                            actionLabel: 'Retry',
-                            onAction: _reload,
-                          );
-                        }
-                        return _body(snapshot.data!);
-                      },
+                  AnimatedSize(
+                    duration:
+                        MediaQuery.maybeDisableAnimationsOf(context) == true
+                            ? Duration.zero
+                            : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_open) ...[
+                          const SizedBox(height: DawaTokens.space3),
+                          FutureBuilder<HivFollowupRecord>(
+                            future: _record,
+                            builder: (context, snapshot) {
+                              if (snapshot.connectionState !=
+                                  ConnectionState.done) {
+                                return Text('Loading…',
+                                    style: DawaTextStyles.secondary);
+                              }
+                              if (snapshot.hasError || !snapshot.hasData) {
+                                return ClinicalEmptyState(
+                                  surface: false,
+                                  icon: Icons.cloud_off_outlined,
+                                  title: 'Follow-up unavailable',
+                                  message:
+                                      'Check your connection and try again.',
+                                  actionLabel: 'Retry',
+                                  onAction: _reload,
+                                );
+                              }
+                              return _body(snapshot.data!);
+                            },
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
@@ -107,20 +122,23 @@ class _HivFollowupCardState extends State<HivFollowupCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Confidential follow-up',
-                    style: DawaTextStyles.cardTitle),
-                Text('HIV care. Only staff with HIV-care access. Views are logged.',
+                Text('Confidential follow-up', style: DawaTextStyles.cardTitle),
+                Text(
+                    'HIV care. Only staff with HIV-care access. Views are logged.',
                     style: DawaTextStyles.secondary.copyWith(fontSize: 12)),
               ],
             ),
           ),
-          TextButton(
-            key: const ValueKey('hiv-followup-toggle'),
-            onPressed: () => setState(() {
-              _open = !_open;
-              if (_open) _record = _repository.load(widget.motherId);
-            }),
-            child: Text(_open ? 'Hide' : 'Show'),
+          Semantics(
+            expanded: _open,
+            child: TextButton(
+              key: const ValueKey('hiv-followup-toggle'),
+              onPressed: () => setState(() {
+                _open = !_open;
+                if (_open) _record = _repository.load(widget.motherId);
+              }),
+              child: Text(_open ? 'Hide' : 'Show'),
+            ),
           ),
         ],
       );
@@ -245,7 +263,8 @@ class _MotherSection extends StatelessWidget {
       if (s?.lastViralLoadDate != null)
         'Viral load ${_dateFormat.format(s!.lastViralLoadDate!)}: '
             '${s.lastViralLoadSuppressed == true ? 'suppressed' : s.lastViralLoadSuppressed == false ? 'not suppressed' : 'result pending'}',
-      if (s?.selfReported == true) 'Added by the mother in DawaMom; confirm at the clinic',
+      if (s?.selfReported == true)
+        'Added by the mother in DawaMom; confirm at the clinic',
     ];
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -299,7 +318,8 @@ class _ChildSection extends StatelessWidget {
     if (exposure == null) {
       return Row(children: [
         Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             title,
             Text('Not enrolled as HIV-exposed',
                 style: DawaTextStyles.secondary),
@@ -362,7 +382,7 @@ class _StepRow extends StatelessWidget {
       HeiStepState.done => (
           step.event?.result == null
               ? 'Done'
-              : 'Done: ${step.event!.result}',
+              : 'Done · ${_resultLabel(step.event!.result!)}',
           ClinicalStatusTone.success
         ),
       HeiStepState.overdue => ('Overdue', ClinicalStatusTone.danger),
@@ -373,46 +393,63 @@ class _StepRow extends StatelessWidget {
           ClinicalStatusTone.neutral
         ),
     };
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(step.item.label,
+            style: DawaTextStyles.body.copyWith(fontWeight: FontWeight.w600)),
+        Text(
+          [
+            if (step.event != null)
+              _dateFormat.format(step.event!.eventDate)
+            else if (due != null)
+              'Due $due',
+            step.item.guidance,
+          ].join(' · '),
+          style: DawaTextStyles.secondary.copyWith(fontSize: 12),
+        ),
+      ],
+    );
+    final status = Row(mainAxisSize: MainAxisSize.min, children: [
+      ClinicalStatusChip(label: label, tone: tone),
+      if (onRecord != null)
+        TextButton(
+          key: ValueKey('hiv-record-${step.item.key}'),
+          onPressed: onRecord,
+          child: const Text('Record'),
+        ),
+    ]);
     return Semantics(
       container: true,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: DawaTokens.space1),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(step.item.label,
-                      style: DawaTextStyles.body
-                          .copyWith(fontWeight: FontWeight.w600)),
-                  Text(
-                    [
-                      if (step.event != null)
-                        _dateFormat.format(step.event!.eventDate)
-                      else if (due != null)
-                        'Due $due',
-                      step.item.guidance,
-                    ].join(' · '),
-                    style: DawaTextStyles.secondary.copyWith(fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: DawaTokens.space2),
-            ClinicalStatusChip(label: label, tone: tone),
-            if (onRecord != null)
-              TextButton(
-                key: ValueKey('hiv-record-${step.item.key}'),
-                onPressed: onRecord,
-                child: const Text('Record'),
-              ),
-          ],
+        // On a phone the status sits under the step, so the step's name
+        // and guidance keep the full width instead of breaking mid-word.
+        child: LayoutBuilder(
+          builder: (context, constraints) => constraints.maxWidth < 520
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    text,
+                    const SizedBox(height: DawaTokens.space1),
+                    status,
+                  ],
+                )
+              : Row(children: [
+                  Expanded(child: text),
+                  const SizedBox(width: DawaTokens.space2),
+                  status,
+                ]),
         ),
       ),
     );
   }
 }
+
+/// "negative" → "Negative": results read as words, not database values.
+String _resultLabel(String raw) => raw.isEmpty
+    ? raw
+    : raw[0].toUpperCase() + raw.substring(1).replaceAll('_', ' ');
 
 Future<DateTime?> _pickDate(BuildContext context, DateTime today,
         {DateTime? initial}) =>
@@ -462,8 +499,10 @@ class _MotherDialogState extends State<_MotherDialog> {
                 initialValue: _status,
                 decoration: const InputDecoration(labelText: 'Status'),
                 items: const [
-                  DropdownMenuItem(value: 'positive', child: Text('Living with HIV')),
-                  DropdownMenuItem(value: 'negative', child: Text('HIV-negative')),
+                  DropdownMenuItem(
+                      value: 'positive', child: Text('Living with HIV')),
+                  DropdownMenuItem(
+                      value: 'negative', child: Text('HIV-negative')),
                   DropdownMenuItem(value: 'unknown', child: Text('Unknown')),
                 ],
                 onChanged: (v) => setState(() => _status = v ?? _status),
@@ -501,8 +540,10 @@ class _MotherDialogState extends State<_MotherDialog> {
                         const InputDecoration(labelText: 'Viral load result'),
                     items: const [
                       DropdownMenuItem(value: true, child: Text('Suppressed')),
-                      DropdownMenuItem(value: false, child: Text('Not suppressed')),
-                      DropdownMenuItem(value: null, child: Text('Result pending')),
+                      DropdownMenuItem(
+                          value: false, child: Text('Not suppressed')),
+                      DropdownMenuItem(
+                          value: null, child: Text('Result pending')),
                     ],
                     onChanged: (v) => setState(() => _suppressed = v),
                   ),
@@ -589,7 +630,8 @@ class _EventDialogState extends State<_EventDialog> {
                 initialValue: _result,
                 decoration: const InputDecoration(labelText: 'Result'),
                 items: const [
-                  DropdownMenuItem(value: 'pending', child: Text('Awaiting result')),
+                  DropdownMenuItem(
+                      value: 'pending', child: Text('Awaiting result')),
                   DropdownMenuItem(value: 'negative', child: Text('Negative')),
                   DropdownMenuItem(value: 'positive', child: Text('Positive')),
                   DropdownMenuItem(
@@ -655,8 +697,8 @@ class _ChildDialogState extends State<_ChildDialog> {
                 label: 'Breastfeeding stopped on',
                 value: _stopped,
                 onPick: () async {
-                  final d = await _pickDate(context, widget.today,
-                      initial: _stopped);
+                  final d =
+                      await _pickDate(context, widget.today, initial: _stopped);
                   if (d != null) setState(() => _stopped = d);
                 },
               ),
@@ -664,7 +706,8 @@ class _ChildDialogState extends State<_ChildDialog> {
               initialValue: _outcome,
               decoration: const InputDecoration(labelText: 'Final outcome'),
               items: [
-                const DropdownMenuItem(value: null, child: Text('Still in follow-up')),
+                const DropdownMenuItem(
+                    value: null, child: Text('Still in follow-up')),
                 for (final e in hivOutcomeLabels.entries)
                   DropdownMenuItem(value: e.key, child: Text(e.value)),
               ],
@@ -679,8 +722,8 @@ class _ChildDialogState extends State<_ChildDialog> {
           FilledButton(
             onPressed: () => Navigator.pop(
                 context,
-                _ChildDraft(_feeding,
-                    _feeding == 'stopped' ? _stopped : null, _outcome)),
+                _ChildDraft(_feeding, _feeding == 'stopped' ? _stopped : null,
+                    _outcome)),
             child: const Text('Save'),
           ),
         ],

@@ -131,7 +131,7 @@ void main() {
     expect(find.text('Living with HIV'), findsOneWidget);
     expect(find.text('Synthetic Baby'), findsOneWidget);
     expect(find.text('Overdue'), findsOneWidget);
-    expect(find.text('Done: negative'), findsOneWidget);
+    expect(find.text('Done · Negative'), findsOneWidget);
   });
 
   testWidgets('records a test result against the schedule step',

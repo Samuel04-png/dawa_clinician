@@ -310,7 +310,7 @@ class _AdminCreateAccountWidgetState extends State<AdminCreateAccountWidget>
                                   padding: EdgeInsetsDirectional.fromSTEB(
                                       0.0, 4.0, 0.0, 24.0),
                                   child: Text(
-                                    'Fill out the information below to create a DawaClincian',
+                                    'Fill in the details below to create a DawaClinician sign-in.',
                                     textAlign: TextAlign.start,
                                     style: FlutterFlowTheme.of(context)
                                         .labelMedium
@@ -799,8 +799,7 @@ class _AdminCreateAccountWidgetState extends State<AdminCreateAccountWidget>
                                         iconPadding:
                                             EdgeInsetsDirectional.fromSTEB(
                                                 0.0, 0.0, 0.0, 0.0),
-                                        color: FlutterFlowTheme.of(context)
-                                            .secondary,
+                                        color: Colors.transparent,
                                         textStyle: FlutterFlowTheme.of(context)
                                             .titleSmall
                                             .override(
@@ -814,9 +813,7 @@ class _AdminCreateAccountWidgetState extends State<AdminCreateAccountWidget>
                                                         .titleSmall
                                                         .fontStyle,
                                               ),
-                                              color:
-                                                  FlutterFlowTheme.of(context)
-                                                      .secondaryBackground,
+                                              color: FlutterFlowTheme.of(context).primary,
                                               letterSpacing: 0.0,
                                               fontWeight:
                                                   FlutterFlowTheme.of(context)
@@ -829,7 +826,7 @@ class _AdminCreateAccountWidgetState extends State<AdminCreateAccountWidget>
                                             ),
                                         elevation: 0.0,
                                         borderSide: BorderSide(
-                                          color: Colors.transparent,
+                                          color: FlutterFlowTheme.of(context).primary,
                                           width: 1.0,
                                         ),
                                         borderRadius:

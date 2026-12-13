@@ -522,17 +522,26 @@ class DashboardPatientRow extends StatelessWidget {
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                      Text(patient.displayName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: DashboardStyles.body
-                              .copyWith(fontWeight: FontWeight.w500)),
+                      // Same "On DawaMom" badge as the patient record, so
+                      // app-linked mothers stand out when scanning the list.
+                      Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(patient.displayName,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: DashboardStyles.body
+                                    .copyWith(fontWeight: FontWeight.w500)),
+                            if (patient.imported)
+                              const PatientSourceBadge(onDawaMom: true),
+                          ]),
                       const SizedBox(height: 3),
                       Text(
                           [
                             if (patient.identifier.isNotEmpty)
                               'ID ${readableRecordId(patient.identifier, patient.id, fromApp: patient.imported)}',
-                            if (patient.imported) 'On DawaMom',
                             if (patient.identifier.isEmpty && !patient.imported)
                               'Clinic record',
                           ].join(' · '),
