@@ -50,6 +50,25 @@ class _Repo extends ChildHealthRepository {
 
   @override
   Future<List<OpenChildVisit>> loadOpenChildVisits(String motherId) async => const [];
+
+  /// The dialog now offers to book the next visit after saving doses.
+  final bookings = <DateTime>[];
+
+  @override
+  Future<void> bookChildVisit({
+    required ChildProfile child,
+    required DateTime date,
+    required String startTime,
+    required List<String> doses,
+  }) async =>
+      bookings.add(date);
+
+  @override
+  Future<List<BirthCorrection>> loadBirthCorrections(String childId) async =>
+      const [];
+
+  @override
+  Future<void> markVisitAttended(String appointmentId) async {}
 }
 
 void main() {

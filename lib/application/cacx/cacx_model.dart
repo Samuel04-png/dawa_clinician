@@ -1370,6 +1370,10 @@ class ImagePickerService {
 // ─── MOCK DATA ────────────────────────────────────────────────────────────────
 
 class MockData {
+  /// Demo dates are relative to this clock; tests pin it so training
+  /// screenshots don't change every day.
+  static DateTime Function() clock = DateTime.now;
+
   static List<Patient> getPatients() {
     return List.generate(20, (index) {
       final names = [
@@ -1409,7 +1413,7 @@ class MockData {
         name: names[index],
         age: 25 + (index % 20),
         contact: '097${1000000 + (index * 111111)}',
-        lastTestDate: DateTime.now().subtract(Duration(days: 30 - index)),
+        lastTestDate: clock().subtract(Duration(days: 30 - index)),
         status: status,
         riskLevel: riskLevel,
       );

@@ -61,6 +61,8 @@ class _UltrasoundAppState extends State<UltrasoundApp> {
   bool _isLoadingData = true;
   bool _isSavingResult = false;
   String? _dataError;
+  /// Saved scans failed to load; patients and new scans still work.
+  bool _historyUnavailable = false;
   String _patientSearch = '';
   Future<void>? _edgePreparation;
   late final UltrasoundRepository _repository;
@@ -151,15 +153,18 @@ class _UltrasoundAppState extends State<UltrasoundApp> {
       setState(() {
         _isLoadingData = true;
         _dataError = null;
+        _historyUnavailable = false;
       });
     }
     try {
       final patients = (await _repository.loadPatients()).toList();
       List<UltrasoundScanRecord> history;
+      var historyUnavailable = false;
       try {
         history = await _repository.loadScanRecords();
       } catch (_) {
         history = [];
+        historyUnavailable = true;
       }
       // History availability must not block patient selection or a new scan.
       final latestRecords = <String, UltrasoundScanRecord>{};
@@ -191,6 +196,7 @@ class _UltrasoundAppState extends State<UltrasoundApp> {
       setState(() {
         _patients = patients;
         _scanHistory = history;
+        _historyUnavailable = historyUnavailable;
         if (initialPatient != null) {
           final authorizedPatient = patients.where(
             (patient) => patient.id == initialPatient.id,
@@ -1285,7 +1291,7 @@ class _UltrasoundAppState extends State<UltrasoundApp> {
               const Padding(
                   padding: EdgeInsets.all(24),
                   child: Center(child: CircularProgressIndicator()))
-            else if (_dataError != null)
+            else if (_dataError != null || _historyUnavailable)
               ClinicalEmptyState(
                   surface: false,
                   icon: Icons.cloud_off_outlined,
