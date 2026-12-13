@@ -191,30 +191,41 @@ class _ChildLookupWidgetState extends State<ChildLookupWidget> {
                     child: DawaCard(
                     key: const ValueKey('child-lookup-result'),
                     onTap: () => _open(_result!),
-                    child: Row(children: [
-                      DawaAvatarCircle(name: _result!.name, size: 40),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(_result!.name, style: DawaTextStyles.cardTitle),
-                          Text(
-                            [
-                              if (_result!.dateOfBirth != null)
-                                '${ChildAge.label(_result!.dateOfBirth!, DateTime.now())} · born ${dateTimeFormat('d MMM y', _result!.dateOfBirth!)}',
-                              if (_result!.motherName != null) 'Mother: ${_result!.motherName}',
-                            ].join('\n'),
-                            style: DawaTextStyles.secondary,
-                          ),
-                        ]),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton.icon(
+                    // On a phone the button goes under the child, so the
+                    // name and mother's name keep the full width.
+                    child: LayoutBuilder(builder: (context, constraints) {
+                      final details = Row(children: [
+                        DawaAvatarCircle(name: _result!.name, size: 40),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(_result!.name, style: DawaTextStyles.cardTitle),
+                            Text(
+                              [
+                                if (_result!.dateOfBirth != null)
+                                  '${ChildAge.label(_result!.dateOfBirth!, DateTime.now())} · born ${dateTimeFormat('d MMM y', _result!.dateOfBirth!)}',
+                                if (_result!.motherName != null) 'Mother: ${_result!.motherName}',
+                              ].join('\n'),
+                              style: DawaTextStyles.secondary,
+                            ),
+                          ]),
+                        ),
+                      ]);
+                      final open = FilledButton.icon(
                         key: const ValueKey('child-lookup-open-book'),
                         onPressed: () => _open(_result!),
                         icon: const Icon(Icons.menu_book_outlined, size: 18),
                         label: const Text('Open health book'),
-                      ),
-                    ]),
+                        style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                      );
+                      return constraints.maxWidth < 440
+                          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                              details,
+                              const SizedBox(height: 12),
+                              open,
+                            ])
+                          : Row(children: [Expanded(child: details), const SizedBox(width: 8), open]);
+                    }),
                   ),
                   ),
                 ],
@@ -237,59 +248,106 @@ class _ScannerPage extends StatefulWidget {
   State<_ScannerPage> createState() => _ScannerPageState();
 }
 
-class _ScannerPageState extends State<_ScannerPage> {
+class _ScannerPageState extends State<_ScannerPage> with SingleTickerProviderStateMixin {
   bool _done = false;
+  bool _cameraUnavailable = false;
 
-  void _onDetect(BarcodeCapture capture) {
+  /// Plays once when a card is read: the brackets turn green, then the
+  /// scanner closes, so the nurse sees it worked before the record opens.
+  late final AnimationController _found =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 280));
+
+  @override
+  void dispose() {
+    _found.dispose();
+    super.dispose();
+  }
+
+  Future<void> _onDetect(BarcodeCapture capture) async {
     if (_done) return;
     for (final code in capture.barcodes) {
       final id = ChildHealthId.normalize(code.rawValue);
       if (id != null && (code.rawValue ?? '').toLowerCase().startsWith(ChildHealthId.qrPrefix)) {
         _done = true;
         ClinicalFeedback.select();
-        Navigator.of(context).pop(id);
+        if (MediaQuery.maybeDisableAnimationsOf(context) == true) {
+          _found.value = 1;
+        } else {
+          await _found.forward();
+        }
+        if (mounted) Navigator.of(context).pop(id);
         return;
       }
     }
   }
 
+  Widget _unavailable(BuildContext context) {
+    if (!_cameraUnavailable) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_cameraUnavailable) setState(() => _cameraUnavailable = true);
+      });
+    }
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.no_photography_outlined, color: Colors.white, size: 40),
+          const SizedBox(height: 16),
+          Text(
+            'The camera is not available. Type the Child Health ID instead.',
+            textAlign: TextAlign.center,
+            style: DawaTextStyles.body.copyWith(color: Colors.white),
+          ),
+          const SizedBox(height: 20),
+          FilledButton(
+            key: const ValueKey('child-scan-type-instead'),
+            onPressed: () => Navigator.of(context).pop(),
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+            child: const Text('Type the ID'),
+          ),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: Colors.black,
-        appBar: AppBar(title: const Text('Scan Child Health ID')),
+        appBar: AppBar(
+          backgroundColor: Colors.black,
+          foregroundColor: Colors.white,
+          iconTheme: const IconThemeData(color: Colors.white),
+          title: const Text('Scan Child Health ID'),
+        ),
         body: Stack(children: [
           MobileScanner(
             onDetect: _onDetect,
-            errorBuilder: (context, error) => Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'The camera is not available. Go back and type the Child Health ID instead.',
-                  textAlign: TextAlign.center,
-                  style: DawaTextStyles.body.copyWith(color: Colors.white),
-                ),
+            errorBuilder: (context, error) => _unavailable(context),
+          ),
+          if (!_cameraUnavailable) ...[
+            Center(child: _Viewfinder(found: _found)),
+            Positioned(
+              left: 24,
+              right: 24,
+              bottom: 32,
+              child: Text(
+                'Point the camera at the QR on the printed health card or in the mother’s DawaMom app.',
+                textAlign: TextAlign.center,
+                style: DawaTextStyles.body.copyWith(color: Colors.white),
               ),
             ),
-          ),
-          const Center(child: _Viewfinder()),
-          Positioned(
-            left: 24,
-            right: 24,
-            bottom: 32,
-            child: Text(
-              'Point the camera at the QR on the printed health card or in the mother’s DawaMom app.',
-              textAlign: TextAlign.center,
-              style: DawaTextStyles.body.copyWith(color: Colors.white),
-            ),
-          ),
+          ],
         ]),
       );
 }
 
 
 /// Corner brackets and a sweeping line, so it is clear where the card goes.
+/// The brackets turn green when a card is read.
 class _Viewfinder extends StatefulWidget {
-  const _Viewfinder();
+  const _Viewfinder({required this.found});
+
+  final Animation<double> found;
 
   @override
   State<_Viewfinder> createState() => _ViewfinderState();
@@ -321,22 +379,24 @@ class _ViewfinderState extends State<_Viewfinder> with SingleTickerProviderState
           width: 240,
           height: 240,
           child: AnimatedBuilder(
-            animation: _c,
-            builder: (context, _) => CustomPaint(painter: _ViewfinderPainter(_c.value)),
+            animation: Listenable.merge([_c, widget.found]),
+            builder: (context, _) => CustomPaint(
+                painter: _ViewfinderPainter(_c.value, Curves.easeOutCubic.transform(widget.found.value))),
           ),
         ),
       );
 }
 
 class _ViewfinderPainter extends CustomPainter {
-  _ViewfinderPainter(this.t);
+  _ViewfinderPainter(this.t, [this.found = 0]);
   final double t;
+  final double found;
 
   @override
   void paint(Canvas canvas, Size size) {
     final corner = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 4
+      ..color = Color.lerp(Colors.white, DawaTokens.statusSuccess, found)!
+      ..strokeWidth = 4 + found
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
     const l = 34.0;
@@ -345,6 +405,7 @@ class _ViewfinderPainter extends CustomPainter {
       canvas.drawLine(Offset(x, y), Offset(x + l * dx, y), corner);
       canvas.drawLine(Offset(x, y), Offset(x, y + l * dy), corner);
     }
+    if (found > 0) return; // Read: hold still on the green brackets.
     final y = 16 + (h - 32) * t;
     final line = Paint()
       ..shader = const LinearGradient(colors: [Color(0x0060A5FA), Color(0xFF60A5FA), Color(0x0060A5FA)])
@@ -353,5 +414,5 @@ class _ViewfinderPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ViewfinderPainter old) => old.t != t;
+  bool shouldRepaint(_ViewfinderPainter old) => old.t != t || old.found != found;
 }

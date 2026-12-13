@@ -65,8 +65,16 @@ void main() {
       expect(find.textContaining('Nurse Phiri'), findsOneWidget);
       expect(find.textContaining('low birth weight'), findsOneWidget);
       expect(find.text('Late'), findsWidgets);
-      await tester.tap(find.descendant(
-          of: find.byKey(const ValueKey('book-vaccine-OPV-0')), matching: find.text('Record')));
+      // OPV 0's birth window has passed (Dr Kalisto, 13 Dec 2026). It reads
+      // neutrally, and a dose given at birth elsewhere can still be recorded.
+      expect(find.descendant(
+          of: find.byKey(const ValueKey('book-vaccine-OPV-0')),
+          matching: find.text('Birth dose window passed')), findsOneWidget);
+      final opv0Record = find.descendant(
+          of: find.byKey(const ValueKey('book-vaccine-OPV-0')), matching: find.text('Record'));
+      await tester.ensureVisible(opv0Record);
+      await tester.pumpAndSettle();
+      await tester.tap(opv0Record);
       expect(recorded?.entry.doseLabel, 'OPV 0');
       await tester.tap(find.byKey(const ValueKey('book-record-visit')));
       expect(visit, 1);

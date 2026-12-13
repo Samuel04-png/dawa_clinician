@@ -131,11 +131,19 @@ void main() {
     expect(find.text('Synthetic Baby'), findsOneWidget);
     expect(find.text('Low birth weight'), findsOneWidget);
     expect(find.byKey(const ValueKey('child-due-list')), findsOneWidget);
-    // OPV 0 was never given: overdue. BCG is given. Late visits are folded.
-    expect(find.byKey(const ValueKey('record-OPV#0')), findsNothing);
+    // BCG is given. OPV 0 was never given and the baby is past 14 days, so
+    // its birth window has passed (Dr Kalisto, 13 Dec 2026): not late, no
+    // Record button. Penta 1 at 6 weeks is late and can be recorded.
+    expect(find.byKey(const ValueKey('record-PENTA#1')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('visit-0')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('record-OPV#0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('record-OPV#0')), findsNothing);
+    expect(find.text('Birth dose window passed'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('visit-42')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('visit-42')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('record-PENTA#1')), findsOneWidget);
     expect(find.text('Given'), findsOneWidget);
     expect(find.byKey(const ValueKey('child-print-card')), findsOneWidget);
 
@@ -184,6 +192,10 @@ void main() {
     expect(day3.overdue, isEmpty);
     expect(day3.dueToday.map((d) => d.entry.doseLabel), ['BCG', 'OPV 0']);
     expect(at(DateTime(2026, 10, 15)).overdue, isEmpty);
-    expect(at(DateTime(2026, 10, 16)).overdue.map((d) => d.entry.doseLabel), ['BCG', 'OPV 0']);
+    // Day 15: BCG is late; OPV 0's birth window has passed (not late).
+    final day15 = at(DateTime(2026, 10, 16));
+    expect(day15.overdue.map((d) => d.entry.doseLabel), ['BCG']);
+    expect(day15.doses.singleWhere((d) => d.entry.doseLabel == 'OPV 0').status,
+        VaccineDoseStatus.windowPassed);
   });
 }

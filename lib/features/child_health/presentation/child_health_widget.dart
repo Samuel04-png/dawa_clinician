@@ -1093,7 +1093,7 @@ class _DoseRow extends StatelessWidget {
           Icons.remove_rounded
         ),
       VaccineDoseStatus.windowPassed => (
-          'Window closed',
+          windowPassedLabel(dose.entry),
           ClinicalStatusTone.neutral,
           Icons.block_rounded
         ),
