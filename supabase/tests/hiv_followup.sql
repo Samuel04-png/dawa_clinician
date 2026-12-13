@@ -8,13 +8,13 @@ insert into auth.users (id, aud, role, email, raw_app_meta_data) values
   ('00000000-0000-4000-8000-00000000a002', 'authenticated', 'authenticated', 'plain-a@example.test', '{}'),
   ('00000000-0000-4000-8000-00000000b001', 'authenticated', 'authenticated', 'hiv-b@example.test', '{"hiv_care": true}'),
   ('00000000-0000-4000-8000-00000000ad01', 'authenticated', 'authenticated', 'admin@example.test', '{"role": "admin"}');
-insert into public.doctor (id, name, clinic_id, "user_Id") values
-  ('TEST_HIV_DOC_A', 'Synthetic HIV nurse A', 'TEST_HIV_A', 'users/00000000-0000-4000-8000-00000000a001'),
-  ('TEST_HIV_DOC_PLAIN', 'Synthetic nurse A', 'TEST_HIV_A', 'users/00000000-0000-4000-8000-00000000a002'),
-  ('TEST_HIV_DOC_B', 'Synthetic HIV nurse B', 'TEST_HIV_B', 'users/00000000-0000-4000-8000-00000000b001');
+insert into public.doctor (id, name, clinic_id, auth_user_id) values
+  ('TEST_HIV_DOC_A', 'Synthetic HIV nurse A', 'TEST_HIV_A', '00000000-0000-4000-8000-00000000a001'),
+  ('TEST_HIV_DOC_PLAIN', 'Synthetic nurse A', 'TEST_HIV_A', '00000000-0000-4000-8000-00000000a002'),
+  ('TEST_HIV_DOC_B', 'Synthetic HIV nurse B', 'TEST_HIV_B', '00000000-0000-4000-8000-00000000b001');
 insert into public.mother (id, name, source_project, source_mother_id)
 values ('TEST_HIV_MOM', 'Synthetic Mother', 'dawa_mom', '44444444-3333-4444-8555-666666666666');
-insert into public.mother_clinic_access (mother_id, clinic_id) values ('TEST_HIV_MOM', 'TEST_HIV_A');
+insert into public.mother_clinic_access (mother_id, clinic_id, reason) values ('TEST_HIV_MOM', 'TEST_HIV_A', 'registered');
 insert into public.children (id, mother_id, name, sex, date_of_birth, source_project, source_child_id)
 values ('55555555-0000-4000-8000-000000000001', 'TEST_HIV_MOM', 'Synthetic Baby', 'female',
         current_date - 50, 'dawa_mom', '66666666-0000-4000-8000-000000000001');
@@ -159,6 +159,20 @@ begin
   if after <> before then raise exception 'queued while switched off'; end if;
   r := public.apply_dawa_mom_self_report('70000000-0000-4000-8000-000000000005', '44444444-3333-4444-8555-666666666666', 'positive');
   if (r ->> 'applied')::boolean then raise exception 'applied while switched off'; end if;
+end $$;
+
+-- 8. Signed-out (anon): no table or RPC access at all.
+do $$
+declare t text; f text;
+begin
+  foreach t in array array['mother_hiv_status','child_hiv_exposure','child_hiv_events','hiv_access_log','hei_schedule','app_feature_flags'] loop
+    if has_table_privilege('anon', 'public.' || t, 'select') then raise exception 'anon can read %', t; end if;
+  end loop;
+  foreach f in array array['public.hiv_get_record(text)','public.hiv_set_mother_status(text,text,boolean,date,date,boolean)',
+    'public.hiv_enrol_child(uuid,text,text)','public.hiv_record_event(uuid,text,date,text,date,text)',
+    'public.hiv_followup_available()','public.apply_dawa_mom_self_report(uuid,uuid,text)'] loop
+    if has_function_privilege('anon', f, 'execute') then raise exception 'anon can call %', f; end if;
+  end loop;
 end $$;
 
 select 'hiv_followup: ok';
