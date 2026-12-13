@@ -1,3 +1,4 @@
+import '/components/clinical_care_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -77,12 +78,21 @@ class _ChildLookupWidgetState extends State<ChildLookupWidget> {
     final scanned = await Navigator.of(context).push<String>(
       MaterialPageRoute(fullscreenDialog: true, builder: (_) => const _ScannerPage()),
     );
-    if (scanned != null && mounted) await _find(scanned);
+    if (scanned != null && mounted) {
+      await _find(scanned);
+      // A scanned card goes straight to the book once the match shows.
+      if (_result != null && mounted) {
+        ClinicalFeedback.success();
+        await Future<void>.delayed(const Duration(milliseconds: 650));
+        if (mounted && _result != null) _open(_result!);
+      }
+    }
   }
 
+  /// Opens the child's digital health book, ready to update.
   void _open(ChildLookupResult result) => context.pushNamed(
         ChildHealthWidget.routeName,
-        queryParameters: {'childId': result.childId},
+        queryParameters: {'childId': result.childId, 'view': 'book'},
       );
 
   @override
@@ -167,7 +177,18 @@ class _ChildLookupWidgetState extends State<ChildLookupWidget> {
                 ],
                 if (_result != null) ...[
                   const SizedBox(height: 16),
-                  DawaCard(
+                  TweenAnimationBuilder<double>(
+                    key: ValueKey('lookup-found-${_result!.childId}'),
+                    tween: Tween(begin: 0, end: 1),
+                    duration: MediaQuery.maybeDisableAnimationsOf(context) == true
+                        ? Duration.zero
+                        : const Duration(milliseconds: 420),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, t, c) => Opacity(
+                      opacity: t,
+                      child: Transform.translate(offset: Offset(0, 12 * (1 - t)), child: c),
+                    ),
+                    child: DawaCard(
                     key: const ValueKey('child-lookup-result'),
                     onTap: () => _open(_result!),
                     child: Row(children: [
@@ -186,8 +207,15 @@ class _ChildLookupWidgetState extends State<ChildLookupWidget> {
                           ),
                         ]),
                       ),
-                      const Icon(Icons.chevron_right_rounded, color: DawaTokens.textMuted),
+                      const SizedBox(width: 8),
+                      FilledButton.icon(
+                        key: const ValueKey('child-lookup-open-book'),
+                        onPressed: () => _open(_result!),
+                        icon: const Icon(Icons.menu_book_outlined, size: 18),
+                        label: const Text('Open health book'),
+                      ),
                     ]),
+                  ),
                   ),
                 ],
               ],
@@ -218,6 +246,7 @@ class _ScannerPageState extends State<_ScannerPage> {
       final id = ChildHealthId.normalize(code.rawValue);
       if (id != null && (code.rawValue ?? '').toLowerCase().startsWith(ChildHealthId.qrPrefix)) {
         _done = true;
+        ClinicalFeedback.select();
         Navigator.of(context).pop(id);
         return;
       }
@@ -242,16 +271,87 @@ class _ScannerPageState extends State<_ScannerPage> {
               ),
             ),
           ),
+          const Center(child: _Viewfinder()),
           Positioned(
             left: 24,
             right: 24,
             bottom: 32,
             child: Text(
-              'Point the camera at the QR code in the mother’s DawaMom app.',
+              'Point the camera at the QR on the printed health card or in the mother’s DawaMom app.',
               textAlign: TextAlign.center,
               style: DawaTextStyles.body.copyWith(color: Colors.white),
             ),
           ),
         ]),
       );
+}
+
+
+/// Corner brackets and a sweeping line, so it is clear where the card goes.
+class _Viewfinder extends StatefulWidget {
+  const _Viewfinder();
+
+  @override
+  State<_Viewfinder> createState() => _ViewfinderState();
+}
+
+class _ViewfinderState extends State<_Viewfinder> with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.maybeDisableAnimationsOf(context) == true) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: SizedBox(
+          width: 240,
+          height: 240,
+          child: AnimatedBuilder(
+            animation: _c,
+            builder: (context, _) => CustomPaint(painter: _ViewfinderPainter(_c.value)),
+          ),
+        ),
+      );
+}
+
+class _ViewfinderPainter extends CustomPainter {
+  _ViewfinderPainter(this.t);
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final corner = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    const l = 34.0;
+    final w = size.width, h = size.height;
+    for (final (x, y, dx, dy) in [(0.0, 0.0, 1.0, 1.0), (w, 0.0, -1.0, 1.0), (0.0, h, 1.0, -1.0), (w, h, -1.0, -1.0)]) {
+      canvas.drawLine(Offset(x, y), Offset(x + l * dx, y), corner);
+      canvas.drawLine(Offset(x, y), Offset(x, y + l * dy), corner);
+    }
+    final y = 16 + (h - 32) * t;
+    final line = Paint()
+      ..shader = const LinearGradient(colors: [Color(0x0060A5FA), Color(0xFF60A5FA), Color(0x0060A5FA)])
+          .createShader(Rect.fromLTWH(16, y, w - 32, 2));
+    canvas.drawRect(Rect.fromLTWH(16, y, w - 32, 2.5), line);
+  }
+
+  @override
+  bool shouldRepaint(_ViewfinderPainter old) => old.t != t;
 }

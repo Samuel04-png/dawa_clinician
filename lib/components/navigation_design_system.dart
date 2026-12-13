@@ -314,7 +314,22 @@ class _NavigationItemState extends State<NavigationItem> {
                       height: height - 4,
                       child: ExcludeSemantics(
                         child: Row(children: [
-                          SizedBox(width: widget.collapsed ? 8 : 10),
+                          // Active indicator: a brand bar that grows in
+                          // when this row becomes the current page.
+                          AnimatedContainer(
+                            key: widget.selected
+                                ? const ValueKey('nav-active-indicator')
+                                : null,
+                            duration: NavigationTokens.duration(context),
+                            curve: Curves.easeOutBack,
+                            width: 3,
+                            height: widget.selected ? 20 : 0,
+                            decoration: BoxDecoration(
+                              color: NavigationTokens.brand,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                          SizedBox(width: widget.collapsed ? 5 : 7),
                           NavigationIcon(widget.symbol,
                               color: colors.foreground,
                               strong: widget.selected),

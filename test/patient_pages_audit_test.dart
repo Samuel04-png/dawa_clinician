@@ -23,6 +23,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'clinician_navigation_test.dart' show loadNavigationFonts;
 
+Future<void> openRecordTab(WidgetTester tester, String label) async {
+  final tab = find.byKey(ValueKey('record-tab-$label'));
+  await tester.ensureVisible(tab);
+  await tester.tap(tab);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   MomDetailsModel? suppliedMaternalModel;
   MomDetails2Model? suppliedBirthModel;
@@ -404,10 +411,11 @@ void main() {
       };
       await pumpPage(tester, 'PatientDetails', size,
           scale: viewport == 'large-text' ? 2 : 1);
-      expect(queriedPatient, 'eq.QA-1042');
+      expect(queriedPatient, contains('QA-1042'));
+      await openRecordTab(tester, 'screenings');
       expect(find.text('Latest screening'), findsOneWidget);
-      expect(find.text('2 saved screenings'), findsOneWidget);
-      expect(find.text('No screenings yet'), findsNothing);
+      expect(find.text('2 saved scans'), findsOneWidget);
+      expect(find.text('No scans yet'), findsNothing);
       expect(find.text('QA result requiring review'), findsNWidgets(2));
       expect(find.text('QA previous result'), findsOneWidget);
       expect(find.text('AI estimate — clinician must review'), findsOneWidget);
@@ -451,13 +459,14 @@ void main() {
       (tester) async {
     failHistory = true;
     await pumpPage(tester, 'PatientDetails', const Size(1440, 1000));
-    expect(find.text('Screening history unavailable'), findsOneWidget);
-    expect(find.text('No screenings yet'), findsNothing);
+    await openRecordTab(tester, 'screenings');
+    expect(find.text('Scan history unavailable'), findsOneWidget);
+    expect(find.text('No scans yet'), findsNothing);
     expect(find.textContaining('internal private server trace'), findsNothing);
     failHistory = false;
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
-    expect(find.text('No screenings yet'), findsOneWidget);
+    expect(find.text('No scans yet'), findsOneWidget);
     expect(historyRequests, 2);
     tester.view.physicalSize = const Size(1024, 900);
     await tester.pumpAndSettle();
@@ -475,6 +484,7 @@ void main() {
       }
     ];
     await pumpPage(tester, 'PatientDetails', const Size(1440, 1000));
+    await openRecordTab(tester, 'screenings');
     expect(find.text('First patient result'), findsNWidgets(2));
     patientReference = 'QA-2043';
     final pending = Completer<http.Response>();
@@ -484,12 +494,15 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('First patient result'), findsNothing);
+    // A new patient opens on Overview; her screenings are still loading.
+    await tester.tap(find.byKey(const ValueKey('record-tab-screenings')));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     pending.complete(http.Response('[]', 200,
         headers: {'content-type': 'application/json'}));
     await tester.pumpAndSettle();
-    expect(queriedPatient, 'eq.QA-2043');
-    expect(find.text('No screenings yet'), findsOneWidget);
+    expect(queriedPatient, contains('QA-2043'));
+    expect(find.text('No scans yet'), findsOneWidget);
     expect(find.text('First patient result'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
@@ -506,17 +519,17 @@ void main() {
         .instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, null));
     await pumpPage(tester, 'PatientDetails', const Size(1024, 900));
-    expect(find.text('Ref 1788a6c5…e700'), findsOneWidget);
+    expect(find.text('Record CL-1788'), findsOneWidget);
     expect(find.textContaining(patientReference), findsNothing);
     await tester.tap(find.byTooltip('Copy full patient reference'));
     await tester.pumpAndSettle();
     expect(copied, patientReference);
-    expect(queriedPatient, 'eq.$patientReference');
+    expect(queriedPatient, contains(patientReference));
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets('patient details opens the full maternal record', (tester) async {
     await pumpPage(tester, 'PatientDetails', const Size(1440, 1000));
-    await tester.tap(find.text('Full Maternal Record'));
+    await tester.tap(find.text('Record visit'));
     await tester.pumpAndSettle();
     expect(find.text('Destination MomDetails'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -818,7 +831,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Create Patient'));
     await tester.pumpAndSettle();
-    expect(find.text('Some required information is missing.'), findsOneWidget);
+    expect(find.text('A required detail is missing. Check the highlighted fields.'), findsOneWidget);
     expect(maternalWrites, isEmpty);
     Finder field(String label) => find.byWidgetPredicate(
         (w) => w is TextField && w.decoration?.labelText == label);

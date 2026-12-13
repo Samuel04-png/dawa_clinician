@@ -342,7 +342,8 @@ void main() {
     await pump(tester, repo);
     await tester.enterText(find.byType(TextField), 'unknown');
     await tester.pumpAndSettle();
-    expect(find.text('No matching patients'), findsOneWidget);
+    expect(find.text('No match for \u2018unknown\u2019'), findsOneWidget);
+    expect(find.byKey(const ValueKey('patients-no-match-scan')), findsOneWidget);
     expect(repo.loads, 1);
     await tester.tap(find.text('Clear search and filters'));
     await tester.pumpAndSettle();

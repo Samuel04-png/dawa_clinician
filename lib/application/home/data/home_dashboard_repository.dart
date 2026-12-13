@@ -22,7 +22,10 @@ class DashboardPatient {
       this.createdAt,
       this.searchValues = const [],
       this.phone = '',
-      this.imported = false});
+      this.imported = false,
+      this.childrenCount,
+      this.pregnancyStatus = '',
+      this.syncedAt});
   final String id, name, identifier;
   final String? firstEncounterId;
   final DateTime? activityAt;
@@ -31,6 +34,31 @@ class DashboardPatient {
   final List<String> searchValues;
   final String phone;
   final bool imported;
+
+  /// Children on the record, when the registry loaded them. Display only.
+  final int? childrenCount;
+
+  /// The pregnancy status DawaMom last shared ('pregnant', 'postnatal' ...).
+  final String pregnancyStatus;
+  final DateTime? syncedAt;
+
+  DashboardPatient withChildrenCount(int count) => DashboardPatient(
+        id: id,
+        name: name,
+        identifier: identifier,
+        firstEncounterId: firstEncounterId,
+        activityAt: activityAt,
+        missingFields: missingFields,
+        dateOfBirth: dateOfBirth,
+        createdAt: createdAt,
+        searchValues: searchValues,
+        phone: phone,
+        imported: imported,
+        childrenCount: count,
+        pregnancyStatus: pregnancyStatus,
+        syncedAt: syncedAt,
+      );
+
   String get displayName =>
       name.trim().isEmpty ? 'Name not recorded' : name.trim();
 
@@ -54,6 +82,9 @@ class DashboardPatient {
       phone: patientText(row['phone_number']),
       imported: row['source_project'] == 'dawa_mom' ||
           row['registration_source'] == 'dawa_mom',
+      pregnancyStatus: patientText(row['source_pregnancy_status']).toLowerCase(),
+      syncedAt: DateTime.tryParse(row['synced_at']?.toString() ?? '') ??
+          DateTime.tryParse(row['source_updated_at']?.toString() ?? ''),
       searchValues: [
         'phone_number',
         'nrc',
@@ -261,6 +292,42 @@ class SupabaseHomeDashboardRepository implements HomeDashboardRepository {
       }
     }
     return dashboardPatients(rows);
+  }
+
+  /// How many children each mother has, for the registry rows. A separate,
+  /// optional read (RLS decides what is visible): the list shows first and
+  /// the counts fill in. Returns an empty map when the read fails.
+  Future<Map<String, int>> loadChildrenCounts(List<String> motherIds) async {
+    if (motherIds.isEmpty) return const {};
+    final user = _userId();
+    final counts = <String, int>{};
+    try {
+      for (var start = 0; start < motherIds.length; start += 200) {
+        final batch = motherIds.skip(start).take(200).toList();
+        var offset = 0;
+        while (true) {
+          final page = await _request(() => _client
+              .from('children')
+              .select('id,mother_id')
+              .inFilter('mother_id', batch)
+              .isFilter('source_deleted_at', null)
+              .order('id')
+              .range(offset, offset + 499));
+          _checkSession(user);
+          for (final child in page) {
+            final mother = child['mother_id']?.toString();
+            if (mother != null) counts[mother] = (counts[mother] ?? 0) + 1;
+          }
+          if (page.length < 500) break;
+          offset += page.length;
+        }
+      }
+    } on AuthException {
+      rethrow;
+    } catch (_) {
+      return const {};
+    }
+    return counts;
   }
 
   Future<List<DateTime>> loadCalendarDays(String doctorId) async {

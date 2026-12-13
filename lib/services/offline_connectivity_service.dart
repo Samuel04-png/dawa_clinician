@@ -58,10 +58,10 @@ class OfflineConnectivitySnapshot {
 
   String get message {
     if (!internetAvailable) {
-      return 'Offline mode: no internet connection. Cached data will be used where available.';
+      return 'You’re offline. Patients saved on this device still open, and new results wait here until you’re back online.';
     }
     if (!supabaseReachable) {
-      return 'Supabase is unreachable. Cached data will be used where available.';
+      return 'Can’t reach the Dawa server right now. Keep working; new results wait on this device and send when it’s back.';
     }
     return 'Online';
   }

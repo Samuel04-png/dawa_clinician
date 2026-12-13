@@ -186,9 +186,9 @@ void main() {
       );
       expect(rejected.rawResponse['gatekeeper_flagged'], isTrue);
       expect(cacxOutcomeStatus(rejected, saved: true),
-          'Image rejected; attempt saved to Supabase');
+          'The image wasn’t clear enough. The attempt is noted on the record; take a new photo.');
       expect(cacxOutcomeStatus(rejected, saved: false),
-          'Image rejected; attempt not saved to Supabase');
+          'The image wasn’t clear enough. Take a new photo.');
     });
 
     test('valid result only reports persistence when confirmed', () {
@@ -198,9 +198,9 @@ void main() {
         deviceEndpoint: 'http://localhost:18085/predict',
       );
       expect(cacxOutcomeStatus(result, saved: false),
-          'Inference completed; Supabase save failed');
+          'Result ready, but not saved yet. Try saving again.');
       expect(cacxOutcomeStatus(result, saved: true),
-          'Inference completed and result saved to Supabase');
+          'Result ready and saved to the patient record');
     });
   });
 }

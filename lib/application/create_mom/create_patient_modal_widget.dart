@@ -101,7 +101,7 @@ class _CreatePatientModalWidgetState extends State<CreatePatientModalWidget> {
     final formValid = _formKey.currentState?.validate() ?? false;
     if (!formValid || _datePicked == null) {
       setState(() {
-        _errorMessage = 'Some required information is missing.';
+        _errorMessage = 'A required detail is missing. Check the highlighted fields.';
       });
       return;
     }
@@ -310,7 +310,7 @@ class _CreatePatientModalWidgetState extends State<CreatePatientModalWidget> {
 
   String? _requiredTextValidator(String? value, String label) {
     if ((value ?? '').trim().isEmpty) {
-      return '$label is required';
+      return 'Add the mother’s ${label.toLowerCase()} to continue.';
     }
     return null;
   }
@@ -318,10 +318,10 @@ class _CreatePatientModalWidgetState extends State<CreatePatientModalWidget> {
   String? _phoneValidator(String? value) {
     final text = (value ?? '').trim();
     if (text.isEmpty) {
-      return 'Phone number is required';
+      return 'Add a phone number so the clinic can reach her.';
     }
     if (_localPhoneDigits(text).length != 10) {
-      return 'Phone number must contain 10 digits';
+      return 'Use 10 digits, like 0971 234 567.';
     }
     return null;
   }
@@ -331,7 +331,7 @@ class _CreatePatientModalWidgetState extends State<CreatePatientModalWidget> {
     if (text.isEmpty) return null;
     final emailLike = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
     if (!emailLike.hasMatch(text)) {
-      return 'Enter a valid email address or leave it blank';
+      return 'This email looks incomplete, like name@example.com. Or leave it blank.';
     }
     return null;
   }
@@ -340,7 +340,7 @@ class _CreatePatientModalWidgetState extends State<CreatePatientModalWidget> {
     final text = (value ?? '').trim();
     if (text.isEmpty) return null;
     if (text.length < 3) {
-      return 'Patient ID must be at least 3 characters';
+      return 'Patient ID is too short. Use at least 3 characters.';
     }
     return null;
   }
@@ -349,7 +349,7 @@ class _CreatePatientModalWidgetState extends State<CreatePatientModalWidget> {
     final text = (value ?? '').trim();
     if (text.isEmpty) return null;
     if (text.length < 4) {
-      return 'NRC must be at least 4 characters';
+      return 'NRC looks too short. Check the card, like 123456/10/1.';
     }
     return null;
   }
@@ -361,15 +361,15 @@ class _CreatePatientModalWidgetState extends State<CreatePatientModalWidget> {
         text.contains('timeout') ||
         text.contains('socket') ||
         text.contains('connection')) {
-      return 'Unable to save patient. Please check your internet connection.';
+      return 'Couldn’t save. Check the internet connection and try again.';
     }
     if (text.contains('duplicate') || text.contains('already exists')) {
       return 'This patient may already exist. Review the matching record before continuing.';
     }
     if (text.contains('required') || text.contains('invalid')) {
-      return 'Some required information is missing.';
+      return 'A required detail is missing. Check the highlighted fields.';
     }
-    return 'Unable to save patient. Please check the details and try again.';
+    return 'Couldn’t save this patient. Check the details and try again.';
   }
 
   String _digitsOnly(String value) => value.replaceAll(RegExp(r'\D'), '');

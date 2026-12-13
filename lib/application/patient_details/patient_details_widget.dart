@@ -6,6 +6,13 @@ import '/application/mom_details/mom_details_widget.dart';
 import '/backend/backend.dart';
 import '/components/missing_patient_context.dart';
 import '/features/child_health/presentation/patient_children_card.dart';
+import '/features/child_health/data/child_health_repository.dart';
+import '/features/patient_record/patient_record_model.dart';
+import '/features/patient_record/patient_record_shell.dart';
+import '/features/patient_record/patient_scans.dart';
+import '/features/referrals/presentation/referrals_widget.dart';
+import '/application/scheduled_encounters/scheduled_encounters_widget.dart';
+import '/components/clinical_care_ui.dart';
 import '/backend/supabase/supabase_config.dart';
 import '/components/dawa_design_system.dart';
 import '/flutter_flow/custom_functions.dart' as functions;
@@ -20,10 +27,16 @@ class PatientDetailsWidget extends StatefulWidget {
     super.key,
     required this.momDetails,
     this.firstEncounter,
+    this.childRepository,
+    this.scansRepository,
+    this.now,
   });
 
   final DocumentReference? momDetails;
   final DocumentReference? firstEncounter;
+  final ChildHealthRepository? childRepository;
+  final PatientScansRepository? scansRepository;
+  final DateTime Function()? now;
 
   static String routeName = 'PatientDetails';
   static String routePath = '/patientDetails';
@@ -34,9 +47,21 @@ class PatientDetailsWidget extends StatefulWidget {
 
 class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
   int _historyRefreshKey = 0;
+  Future<List<ChildSummary>?>? _childrenFuture;
+  String? _childrenKey;
 
-  Future<List<_ScreeningRecord>> _loadScreenings(String patientId) async {
-    if (patientId.trim().isEmpty) {
+  Future<List<ChildSummary>?> _loadChildren(String motherId) async {
+    try {
+      return await (widget.childRepository ?? ChildHealthRepository())
+          .loadForMother(motherId);
+    } catch (_) {
+      return null; // The Children tab shows its own error and retry.
+    }
+  }
+
+  Future<List<_ScreeningRecord>> _loadScreenings(List<String> patientIds) async {
+    final ids = patientIds.where((id) => id.trim().isNotEmpty).toSet().toList();
+    if (ids.isEmpty) {
       return const [];
     }
 
@@ -45,7 +70,9 @@ class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
         () => supabaseClient
             .from('cacx_screening_results')
             .select()
-            .eq('patient_id', patientId)
+            // Saved under the clinic reference (from the record) or the row
+            // id (from the Cervical module); both belong to this mother.
+            .inFilter('patient_id', ids)
             .order('created_at', ascending: false),
       );
 
@@ -116,6 +143,8 @@ class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
   }
 
   Future<List<_ScreeningRecord>>? _screeningsFuture;
+  Future<PatientScansResult>? _otherScansFuture;
+  PatientScanKind? _scanFilter;
   String? _screeningsKey;
 
   @override
@@ -156,136 +185,214 @@ class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
         final historyKey = '$patientId-$_historyRefreshKey';
         if (_screeningsKey != historyKey) {
           _screeningsKey = historyKey;
-          _screeningsFuture = _loadScreenings(patientId);
+          final ids = [patientId, patient.reference.id];
+          _screeningsFuture = _loadScreenings(ids);
+          _otherScansFuture = (widget.scansRepository ??
+                  const PatientScansRepository())
+              .load(ids);
+        }
+        final childrenKey = patient.reference.id;
+        if (_childrenKey != childrenKey) {
+          _childrenKey = childrenKey;
+          _childrenFuture = _loadChildren(childrenKey);
         }
         return ClinicalNavigationShell(
+            // Not keyed by the history request: a retry must keep the open
+            // tab. A new patient rebuilds everything (StreamBuilder key).
             child: FutureBuilder<List<_ScreeningRecord>>(
-          key: ValueKey(historyKey),
           future: _screeningsFuture,
-          builder: (context, history) =>
-              LayoutBuilder(builder: (context, size) {
-            final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
-            final padding = size.maxWidth < 600 ? 16.0 : 24.0;
-            final columns = size.maxWidth - padding * 2 >= 720 && !largeText;
-            final profile = Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildPatientProfileCard(patient),
-                const SizedBox(height: 20),
-                PatientChildrenCard(
-                  key: ValueKey('patient-children-${patient.reference.id}'),
-                  motherId: patient.reference.id,
+          builder: (context, history) => FutureBuilder<List<ChildSummary>?>(
+            future: _childrenFuture,
+            builder: (context, kids) {
+              final now = widget.now?.call() ?? DateTime.now();
+              final summary = _summary(patient);
+              final children = kids.data;
+              final screenings = history.hasData ? history.data! : null;
+              final timeline = buildTimeline(
+                summary: summary,
+                children: children,
+                screeningDates: [
+                  for (final r in screenings ?? const <_ScreeningRecord>[])
+                    if (r.createdAt != null) r.createdAt!
+                ],
+              );
+              return PatientRecordShell(
+                key: ValueKey('record-shell-${patient.reference.id}'),
+                summary: summary,
+                now: now,
+                carePlanLoading:
+                    kids.connectionState != ConnectionState.done ||
+                        (!history.hasData && !history.hasError),
+                carePlan: buildCarePlan(
+                  summary: summary,
+                  children: children,
+                  screeningCount: screenings?.length,
+                  now: now,
                 ),
-              ],
-            );
-            final screenings = _buildScreeningWorkspace(patient, history);
-            return SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(padding, 20, padding, 32),
-              child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                        maxWidth: DawaTokens.workspaceMaxWidth),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildPageHeader(patient),
-                          const SizedBox(height: 20),
-                          if (columns)
-                            Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  SizedBox(
-                                      width: size.maxWidth >= 1100 ? 288 : 250,
-                                      child: profile),
-                                  const SizedBox(width: 20),
-                                  Expanded(child: screenings),
-                                ])
-                          else ...[
-                            profile,
-                            const SizedBox(height: 20),
-                            screenings
-                          ],
-                        ]),
-                  )),
-            );
-          }),
+                timeline: timeline,
+                onBack: () => context.goNamed(MomsWidget.routeName),
+                onRecordVisit: _openLegacyRecord,
+                onRefer: () => context.pushNamed(ReferralsWidget.routeName),
+                tabBuilder: (context, tab) => switch (tab) {
+                  PatientRecordTab.overview =>
+                    _buildOverview(patient, summary, history, now),
+                  PatientRecordTab.children => PatientChildrenCard(
+                      key: ValueKey(
+                          'patient-children-${patient.reference.id}'),
+                      motherId: patient.reference.id,
+                    ),
+                  PatientRecordTab.pregnancy => _buildLinkPanel(
+                      key: 'record-pregnancy',
+                      icon: Icons.pregnant_woman_rounded,
+                      title: 'Pregnancy and antenatal care',
+                      message:
+                          'ANC visits, vitals and the delivery plan are in the full maternal record.',
+                      actionLabel: 'Open full maternal record',
+                      onAction: _openLegacyRecord),
+                  PatientRecordTab.screenings =>
+                    _buildScreeningWorkspace(patient, history),
+                  PatientRecordTab.appointments => _buildLinkPanel(
+                      key: 'record-appointments',
+                      icon: Icons.event_outlined,
+                      title: 'Appointments',
+                      message:
+                          'Scheduled visits for your clinic, including requests from DawaMom.',
+                      actionLabel: 'Open scheduled visits',
+                      onAction: () => context
+                          .pushNamed(ScheduledEncountersWidget.routeName)),
+                  PatientRecordTab.timeline => const SizedBox.shrink(),
+                },
+              );
+            },
+          ),
         ));
       },
     );
   }
 
-  Widget _buildPageHeader(MotherRecord patient) {
-    return LayoutBuilder(builder: (context, size) {
-      final heading =
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        TextButton.icon(
-          onPressed: () => context.goNamed(MomsWidget.routeName),
-          icon: const Icon(Icons.arrow_back_rounded, size: 16),
-          label: const Text('Patients'),
-          style: TextButton.styleFrom(
-              padding: EdgeInsets.zero,
-              alignment: Alignment.centerLeft,
-              minimumSize: const Size(48, 36)),
-        ),
-        Semantics(
-            header: true,
-            child: Text('Patient record', style: DawaTextStyles.pageTitle)),
-      ]);
-      final actions = Wrap(spacing: 10, runSpacing: 10, children: [
-        OutlinedButton.icon(
-          onPressed: _openLegacyRecord,
-          icon: const Icon(Icons.description_outlined, size: 18),
-          label: const Text('Full Maternal Record'),
-        ),
-        FilledButton.icon(
-          onPressed: () => _openAddScreening(patient),
-          icon: const Icon(Icons.add_rounded, size: 18),
-          label: const Text('Add Screening'),
-        ),
-      ]);
-      if (size.maxWidth < 860 ||
-          MediaQuery.textScalerOf(context).scale(14) > 21) {
-        return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [heading, const SizedBox(height: 12), actions]);
-      }
-      return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        Expanded(child: heading),
-        const SizedBox(width: 16),
-        actions,
-      ]);
-    });
+  PatientShellSummary _summary(MotherRecord patient) {
+    final missing = <String>[
+      if (patient.name.trim().isEmpty) 'name',
+      if (patient.dateOfBirth == null) 'date of birth',
+      if (patient.phoneNumber.trim().isEmpty) 'phone number',
+    ];
+    return PatientShellSummary(
+      name: patient.name,
+      ageYears: patient.dateOfBirth == null
+          ? null
+          : functions.calculateAge(patient.dateOfBirth!),
+      phone: patient.phoneNumber,
+      clinicName: patient.clinicName,
+      identifier: _patientIdentifier(patient),
+      onDawaMom: patient.isImportedFromDawaMom,
+      syncedAt: patient.syncedAt,
+      missingFields: missing,
+    );
   }
+
+  Widget _buildOverview(MotherRecord patient, PatientShellSummary summary,
+      AsyncSnapshot<List<_ScreeningRecord>> history, DateTime now) {
+    final records = history.data ?? const <_ScreeningRecord>[];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (!summary.onDawaMom)
+        NoDawaMomDataCard(summary: summary)
+      else
+        _intakeLine(patient, now),
+      const SizedBox(height: 16),
+      _buildPatientProfileCard(patient),
+      if (records.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        _buildLatestScreeningCard(records.first),
+      ],
+    ]);
+  }
+
+  /// How this record came to the clinic. There is no stored matching method
+  /// yet, so this states only what the record shows.
+  Widget _intakeLine(MotherRecord patient, DateTime now) => Container(
+        key: const ValueKey('record-intake'),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: ClinicalSourceColors.bg(context, fromApp: true),
+          borderRadius: BorderRadius.circular(DawaTokens.radiusLg),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.phone_iphone_rounded,
+              size: 20, color: ClinicalSourceColors.fg(context, fromApp: true)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Joined from DawaMom sign-up',
+                  style: DawaTextStyles.body
+                      .copyWith(fontWeight: FontWeight.w600, fontSize: 14)),
+              const SizedBox(height: 4),
+              FreshnessLine(syncedAt: patient.syncedAt, now: now),
+              const SizedBox(height: 2),
+              Text(
+                  'Facts she entered in the app carry a violet DawaMom label. Clinic entries are blue.',
+                  style: DawaTextStyles.secondary.copyWith(fontSize: 12)),
+            ]),
+          ),
+        ]),
+      );
+
+  Widget _buildLinkPanel(
+          {required String key,
+          required IconData icon,
+          required String title,
+          required String message,
+          required String actionLabel,
+          required VoidCallback onAction}) =>
+      DawaCard(
+        key: ValueKey(key),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+                color: DawaTokens.brandPrimaryPale,
+                borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, color: DawaTokens.brandPrimary, size: 22),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: DawaTextStyles.cardTitle),
+              const SizedBox(height: 4),
+              Text(message, style: DawaTextStyles.secondary),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: onAction,
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: Text(actionLabel),
+              ),
+            ]),
+          ),
+        ]),
+      );
 
   Widget _buildPatientProfileCard(MotherRecord patient) {
     final identifier = _patientIdentifier(patient);
-    final shortRef = identifier.length > 18
-        ? '${identifier.substring(0, 8)}…${identifier.substring(identifier.length - 4)}'
-        : identifier;
+    // Staff read this aloud, so long database ids become a short code. The
+    // copy button still copies the complete identifier.
+    final shortRef = identifier.length <= 18
+        ? identifier
+        : shortRecordCode(identifier, fromApp: patient.isImportedFromDawaMom);
     final birthDate = patient.dateOfBirth;
     return DawaCard(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              DawaAvatarCircle(name: patient.name, size: 44),
-              const SizedBox(width: 12),
-              Expanded(
-                  child: Semantics(
-                      header: true,
-                      child: Text(
-                        patient.name.trim().isEmpty
-                            ? 'Unnamed patient'
-                            : patient.name,
-                        style: DawaTextStyles.cardTitle.copyWith(fontSize: 20),
-                      ))),
-            ]),
+            // The header already names her; this card holds the details.
+            Semantics(
+                header: true,
+                child: Text('Details', style: DawaTextStyles.cardTitle)),
             const SizedBox(height: 12),
             Row(children: [
               Expanded(
-                  child: Text('Ref $shortRef',
+                  child: Text('Record $shortRef',
                       style: DawaTextStyles.secondary.copyWith(fontSize: 12))),
               IconButton(
                 tooltip: 'Copy full patient reference',
@@ -329,15 +436,43 @@ class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
 
   Widget _buildScreeningWorkspace(
       MotherRecord patient, AsyncSnapshot<List<_ScreeningRecord>> history) {
-    final records = history.data ?? const <_ScreeningRecord>[];
+    return FutureBuilder<PatientScansResult>(
+      future: _otherScansFuture,
+      builder: (context, others) =>
+          _buildScansPanel(patient, history, others),
+    );
+  }
+
+  /// One history for every scan type: filter, newest first, tap to open.
+  Widget _buildScansPanel(
+      MotherRecord patient,
+      AsyncSnapshot<List<_ScreeningRecord>> history,
+      AsyncSnapshot<PatientScansResult> others) {
+    final cervical = history.data ?? const <_ScreeningRecord>[];
+    final otherScans = others.data?.scans ?? const <PatientScan>[];
+    final unavailable = others.data?.unavailable ?? const <PatientScanKind>{};
     final loading =
         history.connectionState == ConnectionState.waiting && !history.hasData;
+    final entries = <(PatientScan, _ScreeningRecord?)>[
+      for (final r in cervical) (r.asScan, r),
+      for (final s in otherScans) (s, null),
+    ]..sort((a, b) =>
+        (b.$1.at ?? DateTime(0)).compareTo(a.$1.at ?? DateTime(0)));
+    final counts = <PatientScanKind, int>{
+      for (final kind in PatientScanKind.values)
+        kind: entries.where((e) => e.$1.kind == kind).length,
+    };
+    final shown = _scanFilter == null
+        ? entries
+        : entries.where((e) => e.$1.kind == _scanFilter).toList();
+    final uid = supabaseClient.auth.currentUser?.id;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (!loading && !history.hasError && records.isNotEmpty) ...[
-        _buildLatestScreeningCard(records.first),
+      if (!loading && !history.hasError && cervical.isNotEmpty) ...[
+        _buildLatestScreeningCard(cervical.first),
         const SizedBox(height: 20),
       ],
       DawaCard(
+          key: const ValueKey('record-scans'),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Wrap(
@@ -346,16 +481,37 @@ class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text('Screening History', style: DawaTextStyles.cardTitle),
-              if (!loading && !history.hasError && records.isNotEmpty)
+              Text('Scan history', style: DawaTextStyles.cardTitle),
+              if (!loading && !history.hasError && entries.isNotEmpty)
                 Text(
-                    '${records.length} saved ${records.length == 1 ? 'screening' : 'screenings'}',
+                    '${entries.length} saved ${entries.length == 1 ? 'scan' : 'scans'}',
                     style: DawaTextStyles.secondary.copyWith(fontSize: 12)),
+              OutlinedButton.icon(
+                  onPressed: () => _openAddScreening(patient),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('New cervical screening')),
             ]),
         const SizedBox(height: 4),
-        Text('Cervical cancer · Newest first',
+        Text(
+            'Cervical, ultrasound and anemia · saved automatically when a scan is completed · newest first',
             style: DawaTextStyles.secondary.copyWith(fontSize: 12)),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
+        if (!loading && !history.hasError && entries.isNotEmpty) ...[
+          ScanKindFilter(
+              counts: counts,
+              selected: _scanFilter,
+              onSelected: (kind) => setState(() => _scanFilter = kind)),
+          const SizedBox(height: 8),
+        ],
+        if (unavailable.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+                '${unavailable.map((k) => k.label).join(' and ')} scans could not be loaded right now.',
+                key: const ValueKey('scans-partial'),
+                style: DawaTextStyles.secondary.copyWith(
+                    fontSize: 12, color: DawaTokens.statusWarningText)),
+          ),
         if (loading)
           const Padding(
               padding: EdgeInsets.all(24),
@@ -364,28 +520,54 @@ class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
           ClinicalEmptyState(
             surface: false,
             icon: Icons.cloud_off_outlined,
-            title: 'Screening history unavailable',
+            title: 'Scan history unavailable',
             message:
                 'Check your connection and try loading the saved results again.',
             actionLabel: 'Retry',
             onAction: () => setState(() => _historyRefreshKey++),
           )
-        else if (records.isEmpty)
+        else if (entries.isEmpty)
           ClinicalEmptyState(
             surface: false,
             icon: Icons.assignment_outlined,
-            title: 'No screenings yet',
-            message: 'No cervical cancer results are saved for this patient.',
+            title: 'No scans yet',
+            message:
+                'Cervical, ultrasound and anemia scans for this mother appear here as soon as they are saved.',
             actionLabel: 'Add Screening',
             onAction: () => _openAddScreening(patient),
           )
         else
-          Column(children: [
-            for (var index = 0; index < records.length; index++) ...[
-              if (index > 0) const Divider(height: 1, color: DawaTokens.border),
-              _buildHistoryRecordCard(records[index]),
-            ],
-          ]),
+          AnimatedSwitcher(
+            duration: ClinicalMotion.standard,
+            child: Column(
+                key: ValueKey('scans-${_scanFilter?.name ?? 'all'}'),
+                children: [
+                  if (shown.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                          'No ${_scanFilter!.label.toLowerCase()} scans on file.',
+                          style: DawaTextStyles.secondary),
+                    ),
+                  for (var index = 0; index < shown.length; index++) ...[
+                    if (index > 0)
+                      const Divider(height: 1, color: DawaTokens.border),
+                    PatientScanTile(
+                      scan: shown[index].$1,
+                      currentUserId: uid,
+                      onOpen: () {
+                        final cervicalRecord = shown[index].$2;
+                        if (cervicalRecord != null) {
+                          _showScreeningDetails(cervicalRecord);
+                        } else {
+                          showPatientScanDetails(context, shown[index].$1,
+                              currentUserId: uid);
+                        }
+                      },
+                    ),
+                  ],
+                ]),
+          ),
       ])),
     ]);
   }
@@ -772,6 +954,21 @@ class _ScreeningRecord {
       imagePath: map['image_path']?.toString(),
     );
   }
+
+  PatientScan get asScan => PatientScan(
+        kind: PatientScanKind.cervical,
+        id: id,
+        at: createdAt?.toLocal(),
+        headline: primaryResultOrFallback,
+        status: statusLabel,
+        tone: switch (riskLevel.toLowerCase()) {
+          'high' => PatientScanTone.alert,
+          'medium' || 'moderate' => PatientScanTone.watch,
+          'low' || 'normal' => PatientScanTone.good,
+          _ => PatientScanTone.neutral,
+        },
+        source: sourceLabel,
+      );
 
   String get primaryResultOrFallback =>
       primaryResult?.trim().isNotEmpty == true ? primaryResult! : 'Unknown';

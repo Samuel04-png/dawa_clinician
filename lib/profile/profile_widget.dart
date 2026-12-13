@@ -1,3 +1,4 @@
+import '/components/clinical_care_ui.dart';
 import '/auth/firebase_auth/auth_util.dart';
 import '/backend/backend.dart';
 import '/backend/supabase/supabase_config.dart';
@@ -128,6 +129,53 @@ class _ProfileWidgetState extends State<ProfileWidget> {
                                                           .routeName)),
                                             ]))
                                         : const SizedBox.shrink()),
+                                _panel('On this device', [
+                                  ValueListenableBuilder<bool>(
+                                    valueListenable: ClinicalFeedback.enabled,
+                                    builder: (context, on, _) =>
+                                        SwitchListTile.adaptive(
+                                      key: const ValueKey(
+                                          'settings-haptics'),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                              horizontal: 16),
+                                      secondary: const Icon(
+                                          Icons.vibration_rounded),
+                                      title: const Text('Haptic feedback'),
+                                      subtitle: const Text(
+                                          'A light tap when you save, select or open a record.'),
+                                      value: on,
+                                      onChanged: (value) async {
+                                        await ClinicalFeedback.setEnabled(
+                                            value);
+                                        if (value) ClinicalFeedback.select();
+                                      },
+                                    ),
+                                  ),
+                                  ValueListenableBuilder<bool>(
+                                    valueListenable:
+                                        ClinicalFeedback.soundEnabled,
+                                    builder: (context, on, _) =>
+                                        SwitchListTile.adaptive(
+                                      key: const ValueKey('settings-sound'),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                              horizontal: 16),
+                                      secondary: const Icon(
+                                          Icons.volume_up_rounded),
+                                      title: const Text('Sounds'),
+                                      subtitle: const Text(
+                                          'A short chime when a record saves, and an alert sound for errors.'),
+                                      value: on,
+                                      onChanged: (value) async {
+                                        await ClinicalFeedback.setSoundEnabled(
+                                            value);
+                                        if (value) ClinicalFeedback.success();
+                                      },
+                                    ),
+                                  ),
+                                ]),
+                                const SizedBox(height: 16),
                                 _panel('Help & legal', [
                                   _row(
                                       icon: Icons.help_outline_rounded,

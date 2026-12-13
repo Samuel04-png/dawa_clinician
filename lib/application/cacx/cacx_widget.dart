@@ -1,3 +1,4 @@
+import '/components/clinical_care_ui.dart';
 import '/services/clinical_offline_store.dart';
 import '/auth/firebase_auth/auth_util.dart';
 import '/reset_password/reset_password_widget.dart';
@@ -751,7 +752,7 @@ class _CaCxAppState extends State<CaCxApp> {
     if (!mounted) return;
     _setFlowStatus(
       'Offline mode: device result saved locally',
-      warning: 'Result queued for Supabase sync when internet returns.',
+      warning: 'Saved on this device. It will send when you’re back online.',
     );
     setState(() {
       _screeningRecordId = null;
@@ -1332,6 +1333,22 @@ class _CaCxAppState extends State<CaCxApp> {
       _flowWarningMessage != null ||
       _analyzingStatus != 'Ready for cervical device interpretation';
 
+  /// The shared status label; the retry buttons below stay as they were.
+  ScanStage get _scanStage {
+    if (_deviceUploadInProgress || _cloudFallbackInProgress) {
+      return ScanStage.uploading;
+    }
+    if (_isAnalyzing) return ScanStage.analysing;
+    final warning = _flowWarningMessage;
+    if (warning != null) {
+      return warning.contains('back online') || warning.contains('when you are online')
+          ? ScanStage.queued
+          : ScanStage.failed;
+    }
+    if (_primaryDeviceResult != null) return ScanStage.ready;
+    return ScanStage.captured;
+  }
+
   Widget _buildFlowStatusBanner() {
     final warning = _flowWarningMessage != null;
     final statusColor =
@@ -1351,6 +1368,8 @@ class _CaCxAppState extends State<CaCxApp> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          ScanStatusChip(stage: _scanStage),
+          const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(

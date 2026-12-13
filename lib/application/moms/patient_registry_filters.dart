@@ -1,3 +1,4 @@
+import '/components/clinical_care_ui.dart';
 import '/application/home/data/home_dashboard_repository.dart';
 
 enum PatientRegistryFilter {
@@ -28,6 +29,7 @@ bool registryMatchesSearch(DashboardPatient patient, String query) {
     patient.identifier,
     patient.id,
     patient.phone,
+    shortRecordCode(patient.id, fromApp: patient.imported),
     ...patient.searchValues
   ];
   if (values.any((value) => value.toLowerCase().contains(text))) return true;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '/components/clinical_workspace_components.dart';
 import '/components/dawa_design_system.dart';
+import '/components/clinical_care_ui.dart';
 import '/features/child_health/data/child_health_repository.dart';
 import '/features/child_health/domain/catch_up_plan.dart';
 import '/features/child_health/domain/child_age.dart';
@@ -187,7 +188,7 @@ class _ChildRow extends StatelessWidget {
                         tone: ClinicalStatusTone.warning,
                       ),
                     if (child.fromDawaMom)
-                      const ClinicalStatusChip(label: 'From DawaMom'),
+                      const SourcePill(fromApp: true),
                   ]),
                 ],
               ),

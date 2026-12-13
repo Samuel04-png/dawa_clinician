@@ -540,18 +540,18 @@ class MeasurementDraft {
         lengthHeightCm == null &&
         muacCm == null &&
         headCircumferenceCm == null) {
-      return 'Enter at least one measurement.';
+      return 'Add at least one measurement, such as weight.';
     }
     bool outside(double? v, (double, double) r) =>
         v != null && (v < r.$1 || v > r.$2);
     if (outside(weightKg, weightRange))
-      return 'Weight must be between 0.5 and 30 kg.';
+      return 'Weight looks off. Enter 0.5 to 30 kg (check the scale shows kg, not grams).';
     if (outside(lengthHeightCm, lengthRange)) {
-      return 'Length or height must be between 30 and 125 cm.';
+      return 'Length or height looks off. Enter 30 to 125 cm.';
     }
-    if (outside(muacCm, muacRange)) return 'MUAC must be between 5 and 25 cm.';
+    if (outside(muacCm, muacRange)) return 'MUAC looks off. Enter 5 to 25 cm, read from the tape in cm.';
     if (outside(headCircumferenceCm, headRange)) {
-      return 'Head circumference must be between 20 and 60 cm.';
+      return 'Head size looks off. Enter 20 to 60 cm.';
     }
     return null;
   }

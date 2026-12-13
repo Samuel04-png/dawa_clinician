@@ -39,17 +39,17 @@ String cacxOutcomeStatus(CervicalDeviceInterpretation primary,
     {required bool saved}) {
   if (primary.deviceStatus == 'success') {
     return saved
-        ? 'Inference completed and result saved to Supabase'
-        : 'Inference completed; Supabase save failed';
+        ? 'Result ready and saved to the patient record'
+        : 'Result ready, but not saved yet. Try saving again.';
   }
   if (primary.deviceStatus == 'rejected') {
     return saved
-        ? 'Image rejected; attempt saved to Supabase'
-        : 'Image rejected; attempt not saved to Supabase';
+        ? 'The image wasn’t clear enough. The attempt is noted on the record; take a new photo.'
+        : 'The image wasn’t clear enough. Take a new photo.';
   }
   return saved
-      ? 'Examination failed; attempt saved to Supabase'
-      : 'Examination failed; attempt not saved to Supabase';
+      ? 'The check didn’t finish. The attempt is noted on the record; try again.'
+      : 'The check didn’t finish. Try again.';
 }
 
 /// Classifies a device failure so the UI can explain it and decide what to
