@@ -126,11 +126,6 @@ class FFAppState extends ChangeNotifier {
     _stiIndex = value;
   }
 
-  String _adminPin = '';
-  String get adminPin => _adminPin;
-  set adminPin(String value) {
-    _adminPin = value;
-  }
 }
 
 void _safeInit(Function() initializeField) {

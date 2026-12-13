@@ -221,7 +221,7 @@ void main() {
       'LoginCopy' => const LoginCopyWidget(),
       'ResetPassword' => const ResetPasswordWidget(),
       'CompleteClincianReg' => const CompleteClincianRegWidget(),
-      'AdminCreateAccount' => const AdminCreateAccountWidget(),
+      'AdminCreateAccount' => AdminCreateAccountWidget(isAdmin: () async => true),
       'ClinicianServiceCatalogAdmin' =>
         const ClinicianServiceCatalogAdminWidget(),
       _ => const CreateMomWidget(),
@@ -246,8 +246,6 @@ void main() {
     FFAppState().doctor = missing && name == 'Profile'
         ? null
         : DoctorRecord.collection.doc(profileId);
-    // Exercise the authorized account form without the animated PIN gate.
-    FFAppState().adminPin = name == 'AdminCreateAccount' ? '123456' : '';
     clinicianSidebarCollapsed.value = collapsed;
     final router = GoRouter(initialLocation: '/$name', routes: [
       GoRoute(
@@ -1081,4 +1079,71 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  Future<void> pumpAdminCreate(WidgetTester tester, AdminCreateAccountWidget widget) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final router = GoRouter(initialLocation: '/a', routes: [
+      GoRoute(path: '/a', builder: (_, __) => widget),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: FFAppState(),
+        child: MaterialApp.router(
+            theme: ThemeData(fontFamily: 'NavigationQA'), routerConfig: router)));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('create account: not an administrator sees a locked screen, no PIN', (tester) async {
+    await pumpAdminCreate(tester, AdminCreateAccountWidget(isAdmin: () async => false));
+    expect(find.byKey(const ValueKey('admin-create-locked')), findsOneWidget);
+    expect(find.text('Only an administrator can create accounts'), findsOneWidget);
+    expect(find.text('Create Account'), findsNothing);
+    expect(find.textContaining('pin', findRichText: true), findsNothing);
+  });
+
+  testWidgets('create account: an administrator creates a clinician sign-in', (tester) async {
+    final calls = <String>[];
+    await pumpAdminCreate(
+        tester,
+        AdminCreateAccountWidget(
+          isAdmin: () async => true,
+          createAccount: (email, password) async {
+            calls.add('$email/${password.length}');
+            return null;
+          },
+        ));
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'new.nurse@example.test');
+    await tester.enterText(fields.at(1), 'synthetic-pass-1');
+    await tester.enterText(fields.at(2), 'synthetic-pass-1');
+    await tester.ensureVisible(find.text('Create Account'));
+    await tester.tap(find.text('Create Account'));
+    // The button keeps its loading spinner while the dialog is open.
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(calls, ['new.nurse@example.test/16']);
+    expect(find.byKey(const ValueKey('admin-account-created')), findsOneWidget);
+  });
+
+  testWidgets('create account: a server refusal is shown, nothing else happens', (tester) async {
+    await pumpAdminCreate(
+        tester,
+        AdminCreateAccountWidget(
+          isAdmin: () async => true,
+          createAccount: (_, __) async => 'An account with this email already exists.',
+        ));
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'dup@example.test');
+    await tester.enterText(fields.at(1), 'synthetic-pass-1');
+    await tester.enterText(fields.at(2), 'synthetic-pass-1');
+    await tester.ensureVisible(find.text('Create Account'));
+    await tester.tap(find.text('Create Account'));
+    await tester.pump();
+    expect(find.text('An account with this email already exists.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('admin-account-created')), findsNothing);
+  });
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:clinician/application/home/data/home_dashboard_repository.dart';
+import 'package:clinician/components/clinical_care_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -190,6 +191,30 @@ void main() {
         DateTime(2026, 11, 12, 9, 45));
     expect(
         () => legacyAppointmentStart({'date': 'bad'}), throwsFormatException);
+  });
+
+  test('home patients know which mothers came from DawaMom', () async {
+    String? select;
+    final transport = await client((request) {
+      select = request.url.queryParameters['select'];
+      return http.Response(
+          jsonEncode([
+            {
+              'id': 'dawa_mom_a29e50d80cc64ecb9ba56db887a14d7e',
+              'name': 'Synthetic Mother',
+              'mother_id': 'a29e50d8-0cc6-4ecb-9ba5-6db887a14d7e',
+              'source_project': 'dawa_mom',
+            }
+          ]),
+          200);
+    });
+    final records =
+        await SupabaseHomeDashboardRepository(client: transport).loadPatients();
+    expect(select, contains('source_project'));
+    expect(records.single.imported, isTrue);
+    expect(readableRecordId(records.single.identifier, records.single.id,
+            fromApp: records.single.imported),
+        'DM-A29E');
   });
 
   test('patient pagination counts more than the default response limit',

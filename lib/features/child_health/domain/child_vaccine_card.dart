@@ -30,6 +30,11 @@ abstract final class ChildVaccineRules {
   /// (clinical default agreed 2026-12-01 pending Dr Kalisto's review).
   static const motherOverdueGraceDays = 14;
 
+  /// Birth doses (BCG, OPV 0) are given at the first contact after birth, often
+  /// days later. They read as "due now", not late, for the first 14 days (the
+  /// OPV 0 window), for mothers and clinicians alike.
+  static const birthDoseGraceDays = 14;
+
   /// Days ahead of the due date that a reminder is sent.
   static const reminderLeadDays = 3;
 }
@@ -124,7 +129,10 @@ class ChildVaccineCard {
     } else if (entry.maxAgeInDays != null &&
         today.isAfter(DateTime(dob.year, dob.month, dob.day + entry.maxAgeInDays!))) {
       status = VaccineDoseStatus.windowPassed;
-    } else if (today.isAfter(due.add(Duration(days: graceDays)))) {
+    } else if (today.isAfter(due.add(Duration(
+        days: entry.ageInDays == 0 && graceDays < ChildVaccineRules.birthDoseGraceDays
+            ? ChildVaccineRules.birthDoseGraceDays
+            : graceDays)))) {
       status = VaccineDoseStatus.overdue;
     } else if (!today.isBefore(due)) {
       status = VaccineDoseStatus.dueToday;

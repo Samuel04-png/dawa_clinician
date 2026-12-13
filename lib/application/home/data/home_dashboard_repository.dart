@@ -244,7 +244,7 @@ class SupabaseHomeDashboardRepository implements HomeDashboardRepository {
           .from('mother')
           .select(includeRegistryFields
               ? '*'
-              : 'id,name,mother_id,first_encounter_id,dateOfBirth,phone_number,created_at,updated_at,source_deleted_at')
+              : 'id,name,mother_id,first_encounter_id,dateOfBirth,phone_number,created_at,updated_at,source_deleted_at,source_project,registration_source,synced_at,source_updated_at')
           .order('id')
           .range(offset, offset + 499));
       _checkSession(user);

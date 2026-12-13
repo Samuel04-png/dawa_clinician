@@ -22,6 +22,38 @@ export function isChildHealthEvent(eventType: string | undefined): boolean {
     eventType?.startsWith('child_growth.') === true;
 }
 
+/** Per run: up to 50 events, claimed 25 at a time, within a time budget. */
+export const MAX_EVENTS_PER_RUN = 50;
+export const CLAIM_BATCH_SIZE = 25;
+export const RUN_BUDGET_MS = 40_000;
+
+export type JobOutcome = 'completed' | 'retrying' | 'permanently_failed';
+
+/**
+ * Claims and processes batches until the queue is empty, the run limit is
+ * reached, or the time budget is spent (so one run never outlives the edge
+ * function timeout). Jobs not claimed stay queued for the next run.
+ */
+export async function drainOutbox<J>(
+  claim: (limit: number) => Promise<J[]>,
+  processJob: (job: J) => Promise<JobOutcome>,
+  options: { limit: number; batchSize?: number; budgetMs?: number; now?: () => number },
+): Promise<Record<JobOutcome | 'claimed' | 'batches', number>> {
+  const batchSize = options.batchSize ?? CLAIM_BATCH_SIZE;
+  const now = options.now ?? Date.now;
+  const deadline = now() + (options.budgetMs ?? RUN_BUDGET_MS);
+  const totals = { claimed: 0, batches: 0, completed: 0, retrying: 0, permanently_failed: 0 };
+  while (totals.claimed < options.limit && now() < deadline) {
+    const want = Math.min(batchSize, options.limit - totals.claimed);
+    const jobs = await claim(want);
+    totals.batches += 1;
+    totals.claimed += jobs.length;
+    for (const job of jobs) totals[await processJob(job)] += 1;
+    if (jobs.length < want) break; // Queue is empty.
+  }
+  return totals;
+}
+
 export async function handleRequest(req: Request): Promise<Response> {
   if (req.method !== 'POST') {
     return jsonResponse({ error: 'Method not allowed.' }, 405, { Allow: 'POST' });
@@ -40,7 +72,7 @@ export async function handleRequest(req: Request): Promise<Response> {
     return jsonResponse({ error: 'Unauthorized.' }, 401);
   }
 
-  let requestedLimit = 10;
+  let requestedLimit = MAX_EVENTS_PER_RUN;
   try {
     const body = await req.json();
     const parsed = Number(body?.limit);
@@ -48,27 +80,26 @@ export async function handleRequest(req: Request): Promise<Response> {
   } catch {
     // Empty requests use the safe default.
   }
-  const limit = Math.max(1, Math.min(requestedLimit, 25));
+  const limit = Math.max(1, Math.min(requestedLimit, MAX_EVENTS_PER_RUN));
   const workerId = `dawa-clinician-${crypto.randomUUID()}`;
   const supabase = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const { data, error } = await supabase.rpc('claim_dawa_mom_status_events', {
-    p_limit: limit,
-    p_worker_id: workerId,
-  });
-  if (error) {
-    console.error('[process-dawa-mom-status-outbox] Could not claim jobs.');
-    return jsonResponse({ error: 'Status jobs could not be claimed.' }, 500);
-  }
+  let claimFailed = false;
+  const claim = async (batch: number): Promise<OutboxJob[]> => {
+    const { data, error } = await supabase.rpc('claim_dawa_mom_status_events', {
+      p_limit: batch,
+      p_worker_id: workerId,
+    });
+    if (error) {
+      claimFailed = true;
+      return [];
+    }
+    return (data ?? []) as OutboxJob[];
+  };
 
-  const jobs = (data ?? []) as OutboxJob[];
-  let completed = 0;
-  let retrying = 0;
-  let permanentlyFailed = 0;
-
-  for (const job of jobs) {
+  const processJob = async (job: OutboxJob): Promise<JobOutcome> => {
     let success = false;
     let retryable = true;
     let errorCode: string | null = 'UPSTREAM_UNREACHABLE';
@@ -124,21 +155,23 @@ export async function handleRequest(req: Request): Promise<Response> {
 
     if (completeError) {
       console.error('[process-dawa-mom-status-outbox] Could not complete a job.');
-      retrying += 1;
-    } else if (success) {
-      completed += 1;
-    } else if (permanent) {
-      permanentlyFailed += 1;
-    } else {
-      retrying += 1;
+      return 'retrying';
     }
+    return success ? 'completed' : permanent ? 'permanently_failed' : 'retrying';
+    };
+
+  const totals = await drainOutbox(claim, processJob, { limit });
+  if (claimFailed && totals.claimed === 0) {
+    console.error('[process-dawa-mom-status-outbox] Could not claim jobs.');
+    return jsonResponse({ error: 'Status jobs could not be claimed.' }, 500);
   }
 
   return jsonResponse({
-    claimed: jobs.length,
-    completed,
-    retrying,
-    permanently_failed: permanentlyFailed,
+    claimed: totals.claimed,
+    batches: totals.batches,
+    completed: totals.completed,
+    retrying: totals.retrying,
+    permanently_failed: totals.permanently_failed,
   });
 }
 
