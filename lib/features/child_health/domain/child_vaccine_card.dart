@@ -37,7 +37,24 @@ abstract final class ChildVaccineRules {
 
   /// Days ahead of the due date that a reminder is sent.
   static const reminderLeadDays = 3;
+
+  /// OPV 0 is only given in the first 14 days of life (Dr Kalisto, 13 Dec
+  /// 2026). After that, with none recorded, it is neither due nor late: it
+  /// reads "Birth dose window passed", is left out of due/late counts and
+  /// catch-up plans. Holds even if a schedule row lacks max_age_in_days.
+  static const opv0WindowDays = 14;
+
+  static bool isOpv0(VaccineScheduleEntry entry) =>
+      entry.vaccineCode.toUpperCase() == 'OPV' && entry.doseNumber == 0;
+
+  /// Oldest age (days) at which [entry] may still be given, or null.
+  static int? lastAgeInDays(VaccineScheduleEntry entry) =>
+      isOpv0(entry) ? opv0WindowDays : entry.maxAgeInDays;
 }
+
+/// The one label every screen shows for a dose whose window has passed.
+String windowPassedLabel(VaccineScheduleEntry entry) =>
+    ChildVaccineRules.isOpv0(entry) ? 'Birth dose window passed' : 'Window passed';
 
 @immutable
 class VaccineDoseView {
@@ -126,8 +143,8 @@ class ChildVaccineCard {
       status = VaccineDoseStatus.given;
     } else if (nextRoundDue) {
       status = VaccineDoseStatus.missed;
-    } else if (entry.maxAgeInDays != null &&
-        today.isAfter(DateTime(dob.year, dob.month, dob.day + entry.maxAgeInDays!))) {
+    } else if (ChildVaccineRules.lastAgeInDays(entry) case final last?
+        when today.isAfter(DateTime(dob.year, dob.month, dob.day + last))) {
       status = VaccineDoseStatus.windowPassed;
     } else if (today.isAfter(due.add(Duration(
         days: entry.ageInDays == 0 && graceDays < ChildVaccineRules.birthDoseGraceDays

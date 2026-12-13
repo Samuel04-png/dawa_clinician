@@ -372,15 +372,14 @@ class _DoseRow extends StatelessWidget {
       VaccineDoseStatus.dueToday => ('Due today', BookInk.due),
       VaccineDoseStatus.upcoming => ('Upcoming', BookInk.inkSoft),
       VaccineDoseStatus.missed => ('Missed round', BookInk.inkSoft),
-      VaccineDoseStatus.windowPassed => ('Window passed', BookInk.inkSoft),
+      VaccineDoseStatus.windowPassed => (windowPassedLabel(dose.entry), BookInk.inkSoft),
     };
     final given = r == null
         ? (status == null
             ? const SizedBox.shrink()
-            : Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(status.$1, style: _small.copyWith(color: status.$2, fontWeight: FontWeight.w700)),
+            : Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
+                Text(status.$1, textAlign: TextAlign.end, style: _small.copyWith(color: status.$2, fontWeight: FontWeight.w700)),
                 if (onRecord != null) ...[
-                  const SizedBox(width: 6),
                   InkWell(
                     onTap: onRecord,
                     borderRadius: BorderRadius.circular(6),
@@ -423,7 +422,9 @@ class _DoseRow extends StatelessWidget {
               ]),
             ),
             const SizedBox(width: 8),
-            given,
+            // Long statuses ("Birth dose window passed") wrap under each
+            // other instead of pushing Record off a narrow phone.
+            r == null ? ConstrainedBox(constraints: const BoxConstraints(maxWidth: 136), child: given) : given,
           ]);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),

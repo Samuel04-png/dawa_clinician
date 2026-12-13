@@ -81,7 +81,7 @@ String doseStatusText(VaccineDoseView dose) => switch (dose.status) {
       VaccineDoseStatus.dueToday => 'Due today',
       VaccineDoseStatus.upcoming => 'Due ${cardDate(dose.dueDate)}',
       VaccineDoseStatus.missed => 'Not given',
-      VaccineDoseStatus.windowPassed => 'Window passed',
+      VaccineDoseStatus.windowPassed => windowPassedLabel(dose.entry),
     };
 
 /// Builds the card as PDF bytes.

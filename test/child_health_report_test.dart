@@ -95,13 +95,16 @@ void main() {
     ));
     final first = report.followUp.first;
     expect(first.child.id, 'a');
-    expect(first.overdue, containsAll(['BCG', 'OPV 0', 'Penta 1', 'Penta 2']));
+    expect(first.overdue, containsAll(['BCG', 'Penta 1', 'Penta 2']));
+    // OPV 0 is only given in the first 14 days (Dr Kalisto, 13 Dec 2026):
+    // a 3-month-old without it is "window passed", not overdue.
+    expect(first.overdue, isNot(contains('OPV 0')));
     expect(first.guardianPhone, '+260970000001');
     final second = report.followUp.firstWhere((f) => f.child.id == 'b');
     expect(second.missedVisit, DateTime(2026, 11, 25));
     final csv = report.toCsv((d) => d.toIso8601String().substring(0, 10));
     expect(csv, contains('Synthetic Mother,+260970000001'));
-    expect(csv, contains('"BCG; OPV 0; Penta 1; Penta 2"'.replaceAll('"', '')));
+    expect(csv, contains('"BCG; Penta 1; Penta 2"'.replaceAll('"', '')));
   });
 
   test('growth flags use each child’s latest measurement; vitamin A coverage', () {
