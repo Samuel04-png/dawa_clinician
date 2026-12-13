@@ -22,6 +22,11 @@ export function isChildHealthEvent(eventType: string | undefined): boolean {
     eventType?.startsWith('child_growth.') === true;
 }
 
+/** Confidential follow-up state goes to its own Dawa Mom receiver. */
+export function isFollowupEvent(eventType: string | undefined): boolean {
+  return eventType?.startsWith('confidential_followup.') === true;
+}
+
 /** Per run: up to 50 events, claimed 25 at a time, within a time budget. */
 export const MAX_EVENTS_PER_RUN = 50;
 export const CLAIM_BATCH_SIZE = 25;
@@ -65,6 +70,8 @@ export async function handleRequest(req: Request): Promise<Response> {
   const callbackSecret = Deno.env.get('DAWA_MOM_SYNC_SECRET');
   // Optional: while unset, only child-health events wait in the queue.
   const childHealthUrl = Deno.env.get('DAWA_MOM_CHILD_HEALTH_URL');
+  // Optional: holds only confidential follow-up events while unset.
+  const followupUrl = Deno.env.get('DAWA_MOM_FOLLOWUP_URL');
   if (!supabaseUrl || !serviceRoleKey || !callbackUrl || !callbackSecret) {
     return jsonResponse({ error: 'Status worker is not configured.' }, 500);
   }
@@ -104,7 +111,12 @@ export async function handleRequest(req: Request): Promise<Response> {
     let retryable = true;
     let errorCode: string | null = 'UPSTREAM_UNREACHABLE';
     const childEvent = isChildHealthEvent(job.event_type);
-    const targetUrl = childEvent ? childHealthUrl : callbackUrl;
+    const followupEvent = isFollowupEvent(job.event_type);
+    const targetUrl = followupEvent
+      ? followupUrl
+      : childEvent
+      ? childHealthUrl
+      : callbackUrl;
     try {
       if (!targetUrl) {
         errorCode = CHILD_HEALTH_ENDPOINT_NOT_CONFIGURED;

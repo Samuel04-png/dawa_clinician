@@ -7,6 +7,8 @@ import '/backend/backend.dart';
 import '/components/missing_patient_context.dart';
 import '/features/child_health/presentation/patient_children_card.dart';
 import '/features/child_health/data/child_health_repository.dart';
+import '/features/hiv_followup/data/hiv_followup_repository.dart';
+import '/features/hiv_followup/presentation/hiv_followup_card.dart';
 import '/features/patient_record/patient_record_model.dart';
 import '/features/patient_record/patient_record_shell.dart';
 import '/features/patient_record/patient_scans.dart';
@@ -29,6 +31,7 @@ class PatientDetailsWidget extends StatefulWidget {
     this.firstEncounter,
     this.childRepository,
     this.scansRepository,
+    this.hivFollowupRepository,
     this.now,
   });
 
@@ -36,6 +39,7 @@ class PatientDetailsWidget extends StatefulWidget {
   final DocumentReference? firstEncounter;
   final ChildHealthRepository? childRepository;
   final PatientScansRepository? scansRepository;
+  final HivFollowupRepository? hivFollowupRepository;
   final DateTime Function()? now;
 
   static String routeName = 'PatientDetails';
@@ -236,10 +240,23 @@ class _PatientDetailsWidgetState extends State<PatientDetailsWidget> {
                 tabBuilder: (context, tab) => switch (tab) {
                   PatientRecordTab.overview =>
                     _buildOverview(patient, summary, history, now),
-                  PatientRecordTab.children => PatientChildrenCard(
-                      key: ValueKey(
-                          'patient-children-${patient.reference.id}'),
-                      motherId: patient.reference.id,
+                  PatientRecordTab.children => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        PatientChildrenCard(
+                          key: ValueKey(
+                              'patient-children-${patient.reference.id}'),
+                          motherId: patient.reference.id,
+                        ),
+                        // Hidden unless the HIV follow-up flag is on and
+                        // this clinician has HIV-care access.
+                        HivFollowupCard(
+                          key: ValueKey('hiv-${patient.reference.id}'),
+                          motherId: patient.reference.id,
+                          repository: widget.hivFollowupRepository,
+                        ),
+                      ],
                     ),
                   PatientRecordTab.pregnancy => _buildLinkPanel(
                       key: 'record-pregnancy',
